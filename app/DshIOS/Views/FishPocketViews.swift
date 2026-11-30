@@ -16,7 +16,7 @@ struct FishPocketPrivacyNote: View {
     }
 }
 
-/// 设置 → Fish Pocket 账号, and the sheet a conversation opens. One page on both sides of
+/// 探索 → 模型设置 → Fish Pocket 账号, and the sheet a conversation opens. One page on both sides of
 /// signing in: before, what credits are spent on and what they cost, with signing in at the
 /// bottom; after, the balance, the subscriptions and packs with one button that buys the chosen
 /// one, what credits are spent on, and the account. One balance pays for chat, images and speech.
@@ -76,6 +76,8 @@ struct FishPocketPage: View {
                         FishPocketBalance(balance: account.balance, expiring: account.expiring, depleted: topUp, sells: account.canPurchase)
                         if !topUp { recordsLink }
                     }
+                    // Bought credits and looking for where to use them: everything at once.
+                    if !topUp, !FishPocketEverywhere.applied(app) { FishPocketEverywhereCard() }
                     if let subscription = account.subscription, subscription.current {
                         subscriptionCard(subscription)
                     }
@@ -86,6 +88,9 @@ struct FishPocketPage: View {
                         FishPocketNoPurchaseNote()
                     }
                     if !topUp, let invites = account.invites { FishPocketInviteRow(invites: invites) }
+                    // Opened to buy more: the switch comes after what is for sale, there for
+                    // whoever has just bought and wants the credits used everywhere.
+                    if topUp, !FishPocketEverywhere.applied(app) { FishPocketEverywhereCard() }
                     FishPocketUses(rate: account.tokensPerCredit)
                     FishPocketRules(subscriptions: subscriptionsInPlay)
                     if !topUp { accountCard }
