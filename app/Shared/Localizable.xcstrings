@@ -7436,6 +7436,74 @@
         }
       }
     },
+    "保存后立即写回工作区，智能体下一轮读到的就是新内容。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving writes the file back to the workspace right away; the agent reads the new content on its next turn."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al guardar se escribe en el espacio de trabajo al momento; el agente lee el contenido nuevo en su siguiente turno."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存するとすぐにワークスペースに書き戻され、エージェントは次のターンで新しい内容を読みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장하면 바로 워크스페이스에 기록되고, 에이전트는 다음 턴에 새 내용을 읽어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存後立即寫回工作區，代理下一輪讀到的就是新內容。"
+          }
+        }
+      }
+    },
+    "保存失败：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save: "
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar: "
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できませんでした："
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장하지 못했어요: "
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存失敗："
+          }
+        }
+      }
+    },
     "保持「仅本机」" : {
       "localizations" : {
         "en" : {
@@ -10400,6 +10468,40 @@
         }
       }
     },
+    "打开之后又有人改过这个文件；保存会用你的内容覆盖它。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file changed after you opened it; saving replaces those changes with yours."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo cambió después de que lo abrieras; al guardar, tu contenido sustituye a esos cambios."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開いたあとにこのファイルが変更されました。保存すると、あなたの内容で上書きされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연 뒤에 이 파일이 바뀌었어요. 저장하면 내 내용으로 덮어써요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開之後又有人改過這個檔案；儲存會用你的內容覆蓋它。"
+          }
+        }
+      }
+    },
     "打开余额页面。" : {
       "localizations" : {
         "en" : {
@@ -12052,6 +12154,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "改用 Fish Pocket 傳送"
+          }
+        }
+      }
+    },
+    "文件已被改动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has changed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo ha cambiado"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルが変更されています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 변경되었어요"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案已被改動"
           }
         }
       }
@@ -17850,6 +17986,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "貼上或輸入 API Key"
+          }
+        }
+      }
+    },
+    "覆盖" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustituir"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上書き"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "덮어쓰기"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "覆蓋"
           }
         }
       }

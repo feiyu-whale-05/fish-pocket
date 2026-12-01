@@ -510,6 +510,8 @@ struct FileContentView: View {
     @State private var preview: URL?
     /// Bumped by 重新读取: renderers that hold decoded bytes start over.
     @State private var revision = 0
+    /// The file opened for editing; nil while the sheet is down.
+    @State private var editor: EditorTarget?
     private let limit = 5000
 
     private var name: String { URL(fileURLWithPath: path).lastPathComponent }
@@ -554,11 +556,21 @@ struct FileContentView: View {
             ToolbarItem(placement: .topBarTrailing) { actions }
         }
         .quickLookPreview($preview)
+        .sheet(item: $editor) { target in
+            FileEditorSheet(sessionId: sessionId, path: path, url: target.url, version: target.version) { reload() }
+        }
         .task(id: LoadKey(renderer: renderer, revision: revision)) { await load() }
         .task(id: app.generation) { await watch() }
     }
 
     private struct LoadKey: Hashable { let renderer: FileRenderer; let revision: Int }
+
+    /// A text file opened for editing here: where it is on this phone, and the version it was read at.
+    private struct EditorTarget: Identifiable {
+        let url: URL
+        let version: String?
+        var id: String { url.path }
+    }
 
     /// Older content stays readable under a notice with one way to catch up.
     @ViewBuilder
@@ -580,6 +592,9 @@ struct FileContentView: View {
 
     private var actions: some View {
         Menu {
+            if renderers.contains(.text), let localURL, editable(localURL) {
+                Button { editor = EditorTarget(url: localURL, version: version) } label: { Label("编辑", systemImage: "pencil") }
+            }
             if renderers.count > 1 {
                 Picker("打开方式", selection: Binding(get: { renderer }, set: { chosen = $0; Haptics.select() })) {
                     ForEach(renderers, id: \.self) { Text($0.label).tag($0) }
@@ -859,6 +874,13 @@ struct FileContentView: View {
         else if let root { url = EnginePaths.real(root).appendingPathComponent(path) }
         else { return nil }
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Whether a text file is small enough to carry in the editor: the whole file goes into the
+    /// text view, and a big one (a log, a minified bundle) would freeze the page.
+    private func editable(_ url: URL) -> Bool {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return size <= 256 * 1024
     }
 }
 
