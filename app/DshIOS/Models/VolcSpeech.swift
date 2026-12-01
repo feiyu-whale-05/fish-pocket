@@ -143,17 +143,21 @@ final class VolcSpeech {
     }
 }
 
-/// The key in the keychain: this device only, readable once it has been unlocked.
-private enum VoiceKeychain {
+/// A service's key in the keychain: this device only, readable once it has been unlocked.
+/// Speech services each keep their own account in it, under one service name.
+enum VoiceKeychain {
     private static let service = "com.wsw.dsh-ios.voice-input"
-    private static let account = "volcengine-api-key"
+    /// Volcengine's key: recognition, calls and reading share it.
+    static let volcengine = "volcengine-api-key"
+    /// Breeze Blue's key, saved the same way.
+    static let breeze = "breezeblue-api-key"
 
-    private static var query: [String: Any] {
+    private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    static func load() -> String? {
-        var query = query
+    static func load(_ account: String = volcengine) -> String? {
+        var query = query(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -161,10 +165,10 @@ private enum VoiceKeychain {
         return String(data: data, encoding: .utf8)
     }
 
-    static func save(_ key: String?) {
-        SecItemDelete(query as CFDictionary)
+    static func save(_ key: String?, account: String = volcengine) {
+        SecItemDelete(query(account) as CFDictionary)
         guard let key, let data = key.data(using: .utf8) else { return }
-        var item = query
+        var item = query(account)
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(item as CFDictionary, nil)

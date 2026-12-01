@@ -231,6 +231,9 @@ final class VoicePreferences {
     enum Source: String, CaseIterable, Identifiable {
         case deepseek
         case volcengine
+        /// Breeze Blue reads replies and voice messages; it has no recognition, so the
+        /// recognition page never offers it.
+        case breezeblue
 
         var id: String { rawValue }
 
@@ -238,6 +241,7 @@ final class VoicePreferences {
             switch self {
             case .deepseek: "DeepSeek"
             case .volcengine: String(localized: "火山引擎")
+            case .breezeblue: "Breeze Blue"
             }
         }
     }

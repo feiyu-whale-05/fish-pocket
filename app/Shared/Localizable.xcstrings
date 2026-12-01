@@ -5983,6 +5983,40 @@
         }
       }
     },
+    "Bot 和会话暂时不能单独选 Breeze Blue 的声音。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bots and conversations cannot pick their own Breeze Blue voice yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los Bots y las conversaciones todavía no pueden elegir su propia voz de Breeze Blue."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot とセッションはまだ Breeze Blue の声を個別に選べません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot과 세션은 아직 Breeze Blue 음성을 따로 고를 수 없어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot 和對話暫時不能單獨選 Breeze Blue 的聲音。"
+          }
+        }
+      }
+    },
     "Bot 和群聊" : {
       "localizations" : {
         "en" : {
@@ -6087,6 +6121,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bot 聊天"
+          }
+        }
+      }
+    },
+    "Breeze Blue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue"
+          }
+        }
+      }
+    },
+    "Breeze Blue 返回错误 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue returned an error (%lld)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue devolvió un error (%lld)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue がエラーを返しました（%lld）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue가 오류를 반환했어요(%lld)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue 傳回錯誤 %lld"
           }
         }
       }
@@ -7742,6 +7844,40 @@
         }
       }
     },
+    "先在「朗读和语音消息」里填写 Breeze Blue 的 API Key。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a Breeze Blue API key under Model Settings → Read Aloud and Voice Messages first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero añade una clave de API de Breeze Blue en Ajustes de modelos → Lectura y mensajes de voz."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先に「モデル設定 → 読み上げと音声メッセージ」で Breeze Blue の API キーを入力してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 '모델 설정 → 읽어 주기 및 음성 메시지'에서 Breeze Blue API 키를 입력하세요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先在「朗讀和語音訊息」裡填寫 Breeze Blue 的 API Key。"
+          }
+        }
+      }
+    },
     "先用本机能力" : {
       "localizations" : {
         "en" : {
@@ -8746,6 +8882,40 @@
         }
       }
     },
+    "在 Breeze Blue 的开发者控制台创建 API Key，朗读和语音消息都用它，费用由 Breeze Blue 按用量收取。Key 只保存在这台设备本地，只用来连接 Breeze Blue。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an API key in the Breeze Blue developer console. Reading aloud and voice messages both use it, and Breeze Blue bills you by usage. The key stays on this device and is only sent to Breeze Blue."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea una clave de API en la consola de desarrolladores de Breeze Blue. La lectura en voz alta y los mensajes de voz la usan, y Breeze Blue te cobra según el uso. La clave se queda en este dispositivo y solo se envía a Breeze Blue."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue の開発者コンソールで API キーを作成します。読み上げと音声メッセージの両方で使い、料金は Breeze Blue が利用量に応じて請求します。キーはこのデバイスにだけ保存され、Breeze Blue への接続にのみ使われます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue 개발자 콘솔에서 API 키를 만듭니다. 읽어 주기와 음성 메시지 모두 이 키를 쓰며, 요금은 Breeze Blue가 사용량에 따라 청구합니다. 키는 이 기기에만 저장되고 Breeze Blue에 연결할 때만 쓰입니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Breeze Blue 的開發者主控台建立 API Key，朗讀和語音訊息都用它，費用由 Breeze Blue 依用量收取。Key 只保存在這台裝置本機，只用來連線 Breeze Blue。"
+          }
+        }
+      }
+    },
     "在 DeepSeek 官网导出聊天记录，新会话页点「导入 DeepSeek 会话」选中压缩包，以前的对话连同思考过程和图片都会出现在会话列表里，点开就能接着聊。" : {
       "localizations" : {
         "en" : {
@@ -9355,6 +9525,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在這支手機上產生，畫面外加上 Fish Pocket 的標誌。錄影沒有聲音。"
+          }
+        }
+      }
+    },
+    "地址无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invalid address"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dirección no válida"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無効なアドレス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "잘못된 주소"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位址無效"
+          }
+        }
+      }
+    },
+    "声音 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voz %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声 %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聲音 %lld"
           }
         }
       }
@@ -12832,6 +13070,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服務商回應：%@"
+          }
+        }
+      }
+    },
+    "朗读回复和语音消息都用 Breeze Blue 的声音，费用由 Breeze Blue 按用量收取。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replies read aloud and voice messages both use a Breeze Blue voice; Breeze Blue bills you by usage."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las respuestas leídas en voz alta y los mensajes de voz usan una voz de Breeze Blue; Breeze Blue te cobra según el uso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み上げと音声メッセージはどちらも Breeze Blue の声を使い、料金は Breeze Blue が利用量に応じて請求します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "읽어 주기와 음성 메시지 모두 Breeze Blue 음성을 쓰며, 요금은 Breeze Blue가 사용량에 따라 청구해요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗讀回覆和語音訊息都用 Breeze Blue 的聲音，費用由 Breeze Blue 依用量收取。"
           }
         }
       }
@@ -19157,6 +19429,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "遠端檔案點開就看"
+          }
+        }
+      }
+    },
+    "连不上 Breeze Blue：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not reach Breeze Blue: "
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo conectar con Breeze Blue: "
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue に接続できません："
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breeze Blue에 연결하지 못했어요: "
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連不上 Breeze Blue："
           }
         }
       }

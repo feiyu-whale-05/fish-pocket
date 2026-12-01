@@ -106,6 +106,8 @@ final class VoiceMessageSync {
 enum SynthesisVoice: Equatable {
     case volcengine(VolcCredential?, voice: String)
     case deepseek(DeepSeekSpeech.Voice)
+    /// Breeze Blue, with its key when one is saved; recognized voices are not on it.
+    case breezeblue(key: String?, voice: BreezeSpeech.Voice)
 
     /// What replies are read in: the service picked in 模型设置 → 朗读 (never switched on the user's
     /// behalf), in the voice picked for `owner` (`VoiceChoices`), else the default. Volcengine
@@ -116,6 +118,7 @@ enum SynthesisVoice: Equatable {
         switch VoicePreferences.shared.readingSource {
         case .volcengine: .volcengine(VolcSpeech.shared.credential, voice: VoiceChoices.shared.callVoice(for: owner).id)
         case .deepseek: .deepseek(VoiceChoices.shared.readingVoice(for: owner))
+        case .breezeblue: .breezeblue(key: BreezeSpeech.shared.key, voice: BreezeSpeech.shared.chosen)
         }
     }
 
@@ -127,6 +130,7 @@ enum SynthesisVoice: Equatable {
         switch voice {
         case .volcengine(let credential, _): return credential == nil ? nil : voice
         case .deepseek: return await DeepSeekSpeech.ready() ? voice : nil
+        case .breezeblue(let key, _): return key?.isEmpty == false ? voice : nil
         }
     }
 
@@ -138,12 +142,37 @@ enum SynthesisVoice: Equatable {
         switch self {
         case .volcengine(_, let voice): "volc:\(voice)"
         case .deepseek(let voice): "deepseek:\(voice.rawValue)"
+        case .breezeblue(_, let voice): "breeze:\(voice.rawValue)"
         }
     }
 
     /// `text` as 24 kHz 16-bit mono PCM, in pieces as it is made. Cancelling the consumer stops it.
     func stream(_ text: String) -> AsyncThrowingStream<Data, Error> {
         switch self {
+        case .breezeblue(let key, let voice):
+            // The service answers one request with the whole piece, so a long reply goes a
+            // piece at a time; the PCM joins up as if it were one answer.
+            let pieces = ReadAloud.pieces(of: text, limit: BreezeAPI.pieceLimit)
+            return AsyncThrowingStream { continuation in
+                guard let key, !key.isEmpty else {
+                    continuation.finish(throwing: BreezeSpeech.Failure.notConfigured)
+                    return
+                }
+                let task = Task {
+                    do {
+                        for piece in pieces {
+                            try Task.checkCancellation()
+                            let pcm = try await BreezeSpeech.synthesize(piece, voice: voice.rawValue, key: key)
+                            try Task.checkCancellation()
+                            if !pcm.isEmpty { continuation.yield(pcm) }
+                        }
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
         case .deepseek(let voice):
             return DeepSeekSpeech.synthesize(text, voice: voice)
         case .volcengine(let credential, let voice):

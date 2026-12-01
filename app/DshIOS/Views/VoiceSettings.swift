@@ -44,6 +44,9 @@ struct VoiceInputSettingsPage: View {
                     } else {
                         Text("说话时文字就会出现。需要你自己开通火山引擎的豆包语音并填写 API Key，费用由火山引擎按你的用量收取。API Key 只保存在这台设备本地，只用来连接火山引擎，不会上传到其他任何地方。")
                     }
+                case .breezeblue:
+                    // Recognition has no Breeze Blue: the picker on this page never offers it.
+                    EmptyView()
                 }
             }
             .groupedRow()
@@ -111,17 +114,22 @@ struct VoiceInputSettingsPage: View {
 /// with the user's own key. Picking one of the two Volcengine ways also picks the way in, which
 /// calls share (`VolcSpeech.route`), as the 接入方式 picker on these pages used to.
 enum VoiceService: Hashable, Identifiable {
-    case fishPocket, deepseek, volcengine
+    case fishPocket, deepseek, volcengine, breezeblue
 
     var id: Self { self }
 
     static var offered: [VoiceService] { FishPocketAPI.available ? [.fishPocket, .deepseek, .volcengine] : [.deepseek, .volcengine] }
+
+    /// What reading replies and voice messages offer: the same services, plus Breeze Blue,
+    /// which makes audio but recognizes nothing and cannot carry a call.
+    static var readingOffered: [VoiceService] { offered + [.breezeblue] }
 
     var title: String {
         switch self {
         case .fishPocket: VolcSpeech.Route.fishPocket.title
         case .deepseek: VoicePreferences.Source.deepseek.title
         case .volcengine: FishPocketAPI.available ? String(localized: "火山引擎 API Key") : VoicePreferences.Source.volcengine.title
+        case .breezeblue: VoicePreferences.Source.breezeblue.title
         }
     }
 
@@ -132,6 +140,7 @@ enum VoiceService: Hashable, Identifiable {
         switch source {
         case .deepseek: .deepseek
         case .volcengine: VolcSpeech.shared.route == .fishPocket ? .fishPocket : .volcengine
+        case .breezeblue: .breezeblue
         }
     }
 
@@ -141,6 +150,7 @@ enum VoiceService: Hashable, Identifiable {
         case .deepseek: set(.deepseek)
         case .fishPocket: VolcSpeech.shared.route = .fishPocket; set(.volcengine)
         case .volcengine: VolcSpeech.shared.route = .ownKey; set(.volcengine)
+        case .breezeblue: set(.breezeblue)
         }
     }
 }
@@ -457,7 +467,7 @@ struct ReadAloudSettingsPage: View {
     var body: some View {
         List {
             Section {
-                CheckRows(items: VoiceService.offered, selected: VoiceService.current(preferences.readingSource),
+                CheckRows(items: VoiceService.readingOffered, selected: VoiceService.current(preferences.readingSource),
                           title: \.title, detail: \.detail) { $0.apply { preferences.readingSource = $0 } }
             } header: {
                 Text("朗读服务")
@@ -470,6 +480,8 @@ struct ReadAloudSettingsPage: View {
                         Text("朗读回复和语音消息都用豆包语音合成模型 2.0，声音和接入方式都和语音通话共用。")
                         if FishPocketAPI.available { VolcKeySection.routeNote(VolcSpeech.shared.route) }
                     }
+                case .breezeblue:
+                    Text("朗读回复和语音消息都用 Breeze Blue 的声音，费用由 Breeze Blue 按用量收取。")
                 }
             }
             .groupedRow()
@@ -501,6 +513,8 @@ struct ReadAloudSettingsPage: View {
                     VolcKeySection(purpose: .reading, choosesRoute: false)
                     volcengineVoices
                 }
+            case .breezeblue:
+                BreezeVoiceSection()
             }
 
             VoiceMessageSections()
