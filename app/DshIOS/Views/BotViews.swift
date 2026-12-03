@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Where the Bot pages go: the list, a Bot's own chat, a group chat. `Codable` for the one place
@@ -808,6 +809,11 @@ struct BotCreateSheet: View {
     @State private var instructions = ""
     @State private var brief = ""
     @State private var saving = false
+    /// A photo chosen here, as the plugin keeps it; it wins over the built-in look.
+    @State private var photo: PhotosPickerItem?
+    @State private var photoURL: String?
+    /// The template last filled in, until the person changes one of its fields.
+    @State private var template: String?
 
     var body: some View {
         let team = app.botTeam
@@ -815,15 +821,40 @@ struct BotCreateSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    BotLookPreview(shape: shape, color: color, mood: saving ? .working : .idle)
+                    look
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
+                }
+                Section {
+                    templates
+                } header: {
+                    Text("从模板开始")
+                } footer: {
+                    Text("模板会把名字、负责什么、工作说明和形象一次填好，之后还能改。")
                 }
                 Section {
                     TextField("名字，比如：研究员", text: $name)
                     TextField("负责什么，比如：查资料、给出处", text: $role)
                 }
-                Section("形象") { BotLookPicker(shape: $shape, color: $color) }
+                Section {
+                    if photoURL == nil {
+                        PhotosPicker(selection: $photo, matching: .images) { Label("选一张照片", systemImage: "photo") }
+                    } else {
+                        PhotosPicker(selection: $photo, matching: .images) { Label("换一张照片", systemImage: "photo") }
+                        Button("移除照片", role: .destructive) { photoURL = nil }
+                    }
+                    BotLookPicker(shape: $shape, color: $color)
+                        .disabled(photoURL != nil)
+                        .opacity(photoURL == nil ? 1 : 0.4)
+                } header: {
+                    Text("形象")
+                } footer: {
+                    if photoURL != nil {
+                        Text("正在用照片；移除照片后可以再选形状和颜色。")
+                    } else {
+                        Text("选一个形状，再配一个颜色；也可以选一张照片。")
+                    }
+                }
                 Section {
                     Picker("模型", selection: $model) {
                         Text(fallback.flatMap(team.modelName).map { String(localized: "默认（\($0)）") } ?? String(localized: "稍后再选")).tag("")
@@ -846,21 +877,144 @@ struct BotCreateSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .saveToolbar(canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, saving: saving, cancel: { dismiss() }) { create() }
             .onAppear { if color == nil { color = team.colorKeys.filter { !["charcoal", "graphite", "black", "gray", "brown"].contains($0) }.randomElement() } }
+            .onChange(of: photo) { _, item in pickPhoto(item) }
+            .onChange(of: name) { _, _ in templateEdited() }
+            .onChange(of: role) { _, _ in templateEdited() }
+            .onChange(of: instructions) { _, _ in templateEdited() }
         }
     }
+
+    // MARK: Look
+
+    @ViewBuilder
+    private var look: some View {
+        if let photoURL, let image = BotPicture.image(photoURL) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 104, height: 104)
+                .clipShape(Circle())
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+        } else {
+            BotLookPreview(shape: shape, color: color, mood: saving ? .working : .idle)
+        }
+    }
+
+    // MARK: Templates
+
+    /// Nothing filled in: the blank card is the one in front.
+    private var blank: Bool {
+        template == nil && name.isEmpty && role.isEmpty && instructions.isEmpty
+    }
+
+    private var templates: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(BotTemplate.all) { item in
+                    card(item.name, symbol: item.symbol, detail: item.role, on: template == item.id) { apply(item) }
+                }
+                card(String(localized: "从空白开始"), symbol: "plus", detail: String(localized: "自己填"), on: blank) { startBlank() }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+        }
+        .listRowInsets(EdgeInsets())
+    }
+
+    private func card(_ title: String, symbol: String, detail: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .medium))
+                Text(verbatim: title)
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                Text(verbatim: detail)
+                    .font(.caption2)
+                    .foregroundStyle(Palette.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            .foregroundStyle(Palette.ink)
+            .frame(width: 104, height: 84, alignment: .top)
+            .padding(.top, 10)
+            .background(Palette.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(on ? Palette.ink : Color.clear, lineWidth: 1.5)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// A template fills everything it knows; the look it brings is the built-in one.
+    private func apply(_ item: BotTemplate) {
+        Haptics.select()
+        template = item.id
+        name = item.name
+        role = item.role
+        instructions = item.instructions
+        shape = item.shape
+        color = item.color
+        photoURL = nil
+        photo = nil
+    }
+
+    /// 从空白开始: back to an empty form.
+    private func startBlank() {
+        Haptics.select()
+        template = nil
+        name = ""
+        role = ""
+        instructions = ""
+        shape = BotCharacter.starters.randomElement()
+        photoURL = nil
+        photo = nil
+    }
+
+    /// Editing a field by hand leaves the template behind.
+    private func templateEdited() {
+        guard let id = template, let item = BotTemplate.all.first(where: { $0.id == id }) else { return }
+        if name != item.name || role != item.role || instructions != item.instructions { template = nil }
+    }
+
+    // MARK: Photo
+
+    private func pickPhoto(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        Task {
+            defer { photo = nil }
+            guard let data = try? await item.loadTransferable(type: Data.self), let url = BotPicture.dataURL(from: data) else {
+                app.showToast(String(localized: "这张照片读不出来"), tone: .warning)
+                return
+            }
+            photoURL = url
+        }
+    }
+
+    // MARK: Create
 
     private func create() {
         let team = app.botTeam
         var payload: [String: JSON] = ["name": .string(name.trimmingCharacters(in: .whitespaces)), "role": .string(role.trimmingCharacters(in: .whitespaces))]
         if let color { payload["color"] = .string(color) }
-        if let shape { payload["avatar"] = ["shape": .string(shape)] }
         if !model.isEmpty { payload["model"] = .string(model) }
         let rules = instructions.trimmingCharacters(in: .whitespacesAndNewlines), first = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         if !rules.isEmpty { payload["instructions"] = .string(rules) }
         if !first.isEmpty { payload["brief"] = .string(first) }
+        if let photoURL { payload["avatar"] = ["image": .string(photoURL)] }
+        else if let shape { payload["avatar"] = ["shape": .string(shape)] }
         saving = true
         Task {
             do {
+                // The team's avatar library keeps it too, so the other Bots can use it.
+                if let photoURL {
+                    _ = try? await team.call("avatar-import", ["items": [["name": "photo", "image": .string(photoURL)]]])
+                }
                 let bot = try await team.call("create-bot", .object(payload))
                 await team.refreshState()
                 dismiss()

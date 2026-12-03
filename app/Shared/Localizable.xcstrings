@@ -239,6 +239,74 @@
         }
       }
     },
+    "从模板开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start from a template"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar con una plantilla"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テンプレートから始める"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "템플릿에서 시작"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從範本開始"
+          }
+        }
+      }
+    },
+    "从空白开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start blank"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar en blanco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空のまま始める"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빈 상태로 시작"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從空白開始"
+          }
+        }
+      }
+    },
     "会话记录、附件和已经发出去的消息不会被删除。" : {
       "localizations" : {
         "en" : {
@@ -269,6 +337,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "對話紀錄、附件和已經送出的訊息不會被刪除。"
+          }
+        }
+      }
+    },
+    "先找来源再下结论；每条结论带上链接；不确定就说不确定。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find the source before the conclusion; every conclusion comes with a link; when unsure, say so."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero la fuente, después la conclusión; cada conclusión con su enlace; si no estás seguro, dilo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結論より先に根拠を探す。結論にはリンクを付ける。自信がないときはそう言う。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결론보다 먼저 출처를 찾고, 결론마다 링크를 붙이고, 확실하지 않으면 모른다고 말한다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先找來源再下結論；每條結論帶上連結；不確定就說不確定。"
+          }
+        }
+      }
+    },
+    "先把素材整理成要点再动笔；保留我的语气；不要用套话。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn the material into points first, then write; keep my voice; skip the stock phrases."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero convierte el material en puntos y luego escribe; mantén mi tono; sin frases hechas."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "素材を要点に整理してから書く。私の口調を残す。決まり文句は使わない。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자료를 먼저 요점으로 정리한 뒤 쓰고, 내 말투를 유지하고, 상투적인 표현은 쓰지 않는다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先把素材整理成要點再動筆；保留我的語氣；不要用套話。"
+          }
+        }
+      }
+    },
+    "先读相关文件再改；改完跑一遍测试；改动控制在最小范围。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read the files first, run the tests after, and keep the change as small as it can be."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lee los archivos antes de tocar nada, pasa las pruebas después y que el cambio sea lo más pequeño posible."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "関連するファイルを読んでから直す。直したらテストを流す。変更は最小限にする。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "관련 파일을 먼저 읽고, 고친 뒤 테스트를 돌리고, 변경은 최소한으로 한다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先讀相關檔案再改；改完跑一遍測試；改動控制在最小範圍。"
           }
         }
       }
@@ -341,6 +511,40 @@
         }
       }
     },
+    "写手" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redactor"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライター"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라이터"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寫手"
+          }
+        }
+      }
+    },
     "动图" : {
       "localizations" : {
         "en" : {
@@ -371,6 +575,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "動圖"
+          }
+        }
+      }
+    },
+    "助理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistant"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アシスタント"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어시스턴트"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "助理"
           }
         }
       }
@@ -443,6 +681,40 @@
         }
       }
     },
+    "只报过去 24 小时；按重要性排序，最多 8 条；每条一句话加链接。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the last 24 hours; most important first; at most 8 items; one sentence and a link each."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo las últimas 24 horas; por importancia; como mucho 8 noticias; una frase y un enlace cada una."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "過去 24 時間だけ。重要度順に最大 8 件。各 1 文とリンクを添える。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지난 24시간만, 중요도 순으로 최대 8건, 각 한 문장과 링크를 붙인다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只報過去 24 小時；依重要性排序，最多 8 則；每則一句話加連結。"
+          }
+        }
+      }
+    },
     "只算对话记录，附件在「按文件大小排序」里。" : {
       "localizations" : {
         "en" : {
@@ -507,6 +779,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可能需要一些時間，請稍等。"
+          }
+        }
+      }
+    },
+    "周报、文案、润色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekly reports, copy, polishing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informes semanales, textos y corrección"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "週報、コピー、文章の推敲"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주간 보고서, 카피, 다듬기"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "週報、文案、潤飾"
           }
         }
       }
@@ -851,6 +1157,40 @@
         }
       }
     },
+    "换一张照片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change photo"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を変更"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 사진"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "換一張照片"
+          }
+        }
+      }
+    },
     "插件商店的图标和列表要重新下载，没联网时暂时看不到。" : {
       "localizations" : {
         "en" : {
@@ -987,6 +1327,40 @@
         }
       }
     },
+    "时间以本机日历为准；安排前先看有没有冲突；改期要告诉我。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The calendar on this phone is the source of truth; check for conflicts before booking; tell me when something moves."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El calendario de este teléfono manda; mira si hay conflictos antes de agendar; avísame si algo se mueve."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時間はこの端末のカレンダーに従う。予定を入れる前に重なりを確認する。変更は必ず伝える。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시간은 이 기기의 캘린더를 기준으로 하고, 잡기 전에 겹치는 일정을 확인하고, 일정이 바뀌면 알려 준다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時間以本機行事曆為準；安排前先看有沒有衝突；改期要告訴我。"
+          }
+        }
+      }
+    },
     "暂时读不到工坊的作品名称和署名，请稍后重试。" : {
       "localizations" : {
         "en" : {
@@ -1055,6 +1429,108 @@
         }
       }
     },
+    "查资料、给出处、写摘要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks things up, cites sources, writes summaries"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busca información, cita fuentes y escribe resúmenes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調べもの、出典の提示、要約"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자료 조사, 출처 표시, 요약"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查資料、給出處、寫摘要"
+          }
+        }
+      }
+    },
+    "模板会把名字、负责什么、工作说明和形象一次填好，之后还能改。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A template fills in the name, role, instructions and look at once; everything can still be changed afterwards."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una plantilla rellena el nombre, el papel, las instrucciones y el aspecto de una vez; después puedes cambiarlo todo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テンプレートは名前・役割・作業の指示・見た目をまとめて入力します。あとから自由に変えられます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "템플릿이 이름, 역할, 작업 지시, 모습을 한 번에 채워요. 나중에 얼마든지 바꿀 수 있어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "範本會把名字、負責什麼、工作說明和形象一次填好，之後還能改。"
+          }
+        }
+      }
+    },
+    "正在用照片；移除照片后可以再选形状和颜色。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using the photo; remove it to pick a shape and colour again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se está usando la foto; quítala para volver a elegir forma y color."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を使っています。外すと形と色を選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진을 쓰는 중이에요. 사진을 빼면 모양과 색을 다시 고를 수 있어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在用照片；移除照片後可以再選形狀和顏色。"
+          }
+        }
+      }
+    },
     "正在统计…" : {
       "localizations" : {
         "en" : {
@@ -1119,6 +1595,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在計算 %@"
+          }
+        }
+      }
+    },
+    "每天整理一份行业早报" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puts together a morning industry briefing every day"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepara un resumen matinal del sector cada día"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "毎朝、業界のダイジェストをまとめる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "매일 아침 업계 브리핑을 정리"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每天整理一份產業早報"
           }
         }
       }
@@ -1361,6 +1871,142 @@
         }
       }
     },
+    "看日历、加提醒、安排会议" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks the calendar, adds reminders, schedules meetings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa el calendario, añade recordatorios y agenda reuniones"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カレンダーを見て、リマインダーを追加し、会議を設定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캘린더 확인, 미리 알림 추가, 회의 잡기"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看行事曆、加提醒、安排會議"
+          }
+        }
+      }
+    },
+    "研究员" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Researcher"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Investigador"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リサーチャー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "리서처"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "研究員"
+          }
+        }
+      }
+    },
+    "程序员" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programmer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programador"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プログラマー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로그래머"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程式設計師"
+          }
+        }
+      }
+    },
+    "简报" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Briefing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boletín"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブリーフィング"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브리핑"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "簡報"
+          }
+        }
+      }
+    },
     "继续修改" : {
       "localizations" : {
         "en" : {
@@ -1497,6 +2143,40 @@
         }
       }
     },
+    "自己填" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill it in yourself"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rellénalo tú"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分で入力"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "직접 입력"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自行填寫"
+          }
+        }
+      }
+    },
     "设备可用" : {
       "localizations" : {
         "en" : {
@@ -1595,6 +2275,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "語音訊息清掉後要重新合成，會再消耗一次用量。"
+          }
+        }
+      }
+    },
+    "读代码、改文件、跑命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads code, edits files, runs commands"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lee código, edita archivos y ejecuta comandos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードを読み、ファイルを直し、コマンドを実行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드 읽기, 파일 수정, 명령 실행"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讀程式碼、改檔案、跑指令"
+          }
+        }
+      }
+    },
+    "选一个形状，再配一个颜色；也可以选一张照片。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a shape and a colour, or a photo instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una forma y un color, o mejor una foto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "形と色を選ぶか、写真を使えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모양과 색을 고르거나 사진을 쓸 수 있어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選一個形狀，再配一個顏色；也可以選一張照片。"
           }
         }
       }
