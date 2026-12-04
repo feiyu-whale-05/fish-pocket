@@ -502,7 +502,7 @@ struct MainView: View {
         // wide split without a tab bar makes its blank conversation at the end of this method.
         if launchedFresh, !app.startingSession, selection == nil {
             launchedFresh = false
-            if usesTabs { newConversation(in: workspace, quietly: true, focus: true) }
+            if usesTabs { newConversation(in: workspace, focus: true, quietly: true) }
         }
         // Asked for again with each engine that comes up (a new `AppModel`, so new workspaces here)
         // until it is made, while the list is still where they are; quietly: the failure is the
