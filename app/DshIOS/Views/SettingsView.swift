@@ -134,6 +134,23 @@ private struct SettingsList: View {
                 }
             }
 
+            // Where a launch lands and whether a conversation takes the list's room: both are about
+            // how the app opens, so they sit together rather than with the engine's settings.
+            Section {
+                Picker(selection: Binding(get: { LaunchSettings.place }, set: { LaunchSettings.place = $0 })) {
+                    Text("回到上次所在").tag(LaunchSettings.Place.last)
+                    Text("新建对话").tag(LaunchSettings.Place.new)
+                } label: {
+                    Label("打开 App 时", systemImage: "power")
+                }
+                .pickerValueTint()
+                Toggle(isOn: Binding(get: { LaunchSettings.collapsesSidebar }, set: { LaunchSettings.collapsesSidebar = $0 })) {
+                    Label("打开会话时收起侧边栏", systemImage: "sidebar.left")
+                }
+            } footer: {
+                Text("上一条只在冷启动时生效，链接、通知和分享打开的内容不受影响。收起侧边栏在宽屏并排时生效，顶栏的按钮随时能把列表拉出来。")
+            }
+
             Section {
                 NavigationLink { AdvancedSettingsPage() } label: { row("高级", "wrench.and.screwdriver") }
                 NavigationLink { AboutPage(engineVersion: engineVersion) } label: { row("关于", "info.circle", aboutValue) }

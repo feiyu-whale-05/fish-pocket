@@ -96,6 +96,8 @@ struct MainView: View {
     @State private var launchConversationOwed = false
     /// The launch went back to a Bot page: the blank conversation made under it does not take its place.
     @State private var launchedUnderBot = false
+    /// 打开 App 时 → 新建对话: the launch's blank conversation is still to be made.
+    @State private var launchedFresh = false
 
     /// A `fishpocket://` link this window received (`RootView`), until it is followed.
     @Binding private var link: LinkRequest?
@@ -403,10 +405,14 @@ struct MainView: View {
         // Reading aloud belongs to the conversation on screen: moving to another one stops it.
         .onChange(of: onScreen, initial: true) { _, session in ReadAloud.shared.scope = session }
         .onChange(of: shownBotChat, initial: true) { _, chat in app.botTeam.visibleChat = chat }
+        .onChange(of: botPath) { _, path in
+            if !path.isEmpty, LaunchSettings.collapsesSidebar { collapseOpenedList() }
+        }
         .onChange(of: selection) { _, id in
             navigationMark += 1
             app.currentSession = shownSession
-            if id != nil { launchConversationOwed = false }
+            if id != nil { launchConversationOwed = false; launchedFresh = false }
+            if id != nil, LaunchSettings.collapsesSidebar { collapseOpenedList() }
             if usesTabs {
                 showInTabs(id)
                 return
@@ -480,10 +486,23 @@ struct MainView: View {
         guard !app.workspaces.isEmpty else { return }
         if !placeRestored {
             placeRestored = true
-            restorePlace()
-            // On the tab bar someone with no conversation yet has nothing to see in the list: the
-            // new conversation page is where they start. Back from it is the (empty) list.
-            launchConversationOwed = usesTabs && selection == nil && tab == .sessions && !hasConversations
+            if LaunchSettings.place == .new {
+                // 新建对话: an empty conversation instead of the page the last launch was on. The
+                // last place is still written, so going back to 回到上次所在 finds it.
+                launchedFresh = true
+            } else {
+                restorePlace()
+                // On the tab bar someone with no conversation yet has nothing to see in the list: the
+                // new conversation page is where they start. Back from it is the (empty) list.
+                launchConversationOwed = usesTabs && selection == nil && tab == .sessions && !hasConversations
+            }
+        }
+        // Asked for with each engine that comes up until it is made: the first launch after an
+        // update restarts the engine, and the request made before that would have been cut. The
+        // wide split without a tab bar makes its blank conversation at the end of this method.
+        if launchedFresh, !app.startingSession, selection == nil {
+            launchedFresh = false
+            if usesTabs { newConversation(in: workspace, quietly: true, focus: true) }
         }
         // Asked for again with each engine that comes up (a new `AppModel`, so new workspaces here)
         // until it is made, while the list is still where they are; quietly: the failure is the
@@ -848,6 +867,18 @@ struct MainView: View {
             toggleSidebar: toggleSidebar,
             openSettings: { sheet = .settings }
         )
+    }
+
+    /// 打开会话时收起侧边栏: the wide layout's list gives its room to the conversation. The bar's
+    /// own button brings it back, in the same places it always does.
+    private func collapseOpenedList() {
+        if usesTabs {
+            guard sessionsSideBySide else { return }
+            if tab == .sessions, sessionsColumns != .detailOnly { withAnimation { sessionsColumns = .detailOnly } }
+            if tab == .bot, botColumns != .detailOnly { withAnimation { botColumns = .detailOnly } }
+            return
+        }
+        if layoutWidth == .regular, sidebar != .detailOnly { withAnimation { sidebar = .detailOnly } }
     }
 
     private func toggleSidebar() {

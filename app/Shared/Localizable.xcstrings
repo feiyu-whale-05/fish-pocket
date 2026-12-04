@@ -205,6 +205,40 @@
         }
       }
     },
+    "上一条只在冷启动时生效，链接、通知和分享打开的内容不受影响。收起侧边栏在宽屏并排时生效，顶栏的按钮随时能把列表拉出来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first one applies to a cold launch; links, notifications and shared items still open where they point. The second applies where the list and the conversation sit side by side; the button in the bar brings the list back at any time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La primera se aplica al arranque en frío; los enlaces, las notificaciones y lo compartido siguen abriendo donde apuntan. La segunda se aplica cuando la lista y la conversación van una al lado de la otra; el botón de la barra devuelve la lista cuando quieras."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上はコールド起動のときだけ効きます。リンク・通知・共有から開いたものはそのまま開きます。下は一覧と会話が横に並ぶ画面で効き、バーのボタンでいつでも一覧を戻せます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위 설정은 콜드 런치에만 적용되고, 링크·알림·공유로 연 항목은 그대로 열립니다. 아래 설정은 목록과 대화가 나란히 놓이는 화면에서 적용되며, 바의 버튼으로 언제든 목록을 다시 꺼낼 수 있어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一條只在冷啟動時生效，連結、通知和分享開啟的內容不受影響。收起側邊欄在寬螢幕並排時生效，頂端的按鈕隨時能把列表拉出來。"
+          }
+        }
+      }
+    },
     "仍要清理" : {
       "localizations" : {
         "en" : {
@@ -511,6 +545,40 @@
         }
       }
     },
+    "回到上次所在" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back where I left off"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Donde lo dejé"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の場所に戻る"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 위치로"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到上次所在"
+          }
+        }
+      }
+    },
     "图片在库里不保留文件名，只显示类型。同一个文件发过多次只存一份。" : {
       "localizations" : {
         "en" : {
@@ -783,6 +851,74 @@
         }
       }
     },
+    "打开 App 时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When opening the app"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al abrir la app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを開いたとき"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱을 열 때"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟 App 時"
+          }
+        }
+      }
+    },
+    "打开会话时收起侧边栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the sidebar when a conversation opens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar la barra lateral al abrir una conversación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会話を開いたときにサイドバーを隠す"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화를 열면 사이드바 숨기기"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟對話時收起側邊欄"
+          }
+        }
+      }
+    },
     "按对话大小排序" : {
       "localizations" : {
         "en" : {
@@ -983,6 +1119,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件"
+          }
+        }
+      }
+    },
+    "新建对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new conversation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una conversación nueva"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい会話を始める"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 대화 시작"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建對話"
           }
         }
       }
