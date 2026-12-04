@@ -486,12 +486,18 @@ private struct EngineLogView: View {
 
     var body: some View {
         ScrollView {
-            Text(text.isEmpty ? String(localized: "（日志为空）") : text)
-                .font(.caption2.monospaced())
-                .foregroundStyle(Palette.ink)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+            Group {
+                if text.isEmpty {
+                    Text("（日志为空）")
+                } else {
+                    Text(styled)
+                }
+            }
+            .font(.caption2.monospaced())
+            .foregroundStyle(Palette.ink)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
         }
         .defaultScrollAnchor(.bottom)
         .background(Palette.grouped)
@@ -511,6 +517,33 @@ private struct EngineLogView: View {
             }
         }
         .onAppear { load() }
+    }
+
+    /// The log with its levels marked: errors and failures in the red the app uses for what was
+    /// lost, warnings in its amber, debug lines faded out. Everything else stays ink.
+    private var styled: AttributedString {
+        var out = AttributedString()
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            var piece = AttributedString(String(line) + "\n")
+            switch Self.level(of: line) {
+            case .error: piece.foregroundColor = Palette.removed
+            case .warning: piece.foregroundColor = Palette.waiting
+            case .debug: piece.foregroundColor = Palette.faint
+            case .info: break
+            }
+            out += piece
+        }
+        return out
+    }
+
+    private enum Level { case info, debug, warning, error }
+
+    private static func level(of line: Substring) -> Level {
+        let lowered = line.lowercased()
+        if lowered.contains("error") || lowered.contains("fatal") || lowered.contains("failure") { return .error }
+        if lowered.contains("warn") { return .warning }
+        if lowered.contains("debug") || lowered.contains("trace") { return .debug }
+        return .info
     }
 
     private func load() {

@@ -385,15 +385,41 @@ struct CodeBlockView: View {
     let code: String
     @State private var copied = false
     @State private var expanded = false
+    /// ```html and ```svg can be seen as they render; every other language is source only.
+    @State private var previewing = false
     /// In a picture the code is whole and wraps, with nothing to tap.
     @Environment(\.drawnAsPicture) private var picture
+    @Environment(\.colorScheme) private var scheme
     private var cap: Int { picture ? .max : 24 }
+
+    private var lines: [String] { code.components(separatedBy: "\n") }
+
+    /// The languages a preview makes sense for.
+    private var previewable: Bool {
+        guard !picture, let name = language?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
+        return name == "html" || name == "htm" || name == "svg"
+    }
+
+    /// What the block shows: the whole code once expanded, the first `cap` lines until then.
+    private var shown: String {
+        expanded || lines.count <= cap ? code : lines.prefix(cap).joined(separator: "\n")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Text(language?.isEmpty == false ? language! : "code").font(.caption).foregroundStyle(Palette.secondary)
-                Spacer()
+                Spacer(minLength: 8)
+                if previewable {
+                    Picker("代码或预览", selection: $previewing) {
+                        Text("代码").tag(false)
+                        Text("预览").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .frame(width: 112)
+                }
                 if !picture {
                     Button {
                         copyToPasteboard(code)
@@ -408,26 +434,56 @@ struct CodeBlockView: View {
             }
             .padding(.leading, 14)
             .padding(.trailing, 2)
-            .padding(.vertical, picture ? 10 : 0)
-            let lines = code.components(separatedBy: "\n")
-            // Long lines wrap, as in the web app, rather than scrolling sideways.
-            Text(expanded || lines.count <= cap ? code : lines.prefix(cap).joined(separator: "\n"))
-                // A size down in a picture.
-                .font(.system(picture ? .footnote : .subheadline, design: .monospaced))
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.bottom, lines.count > cap ? 4 : 12)
-            if lines.count > cap {
-                Button { expanded.toggle() } label: {
-                    Text(expanded ? "收起" : "展开全部（\(lines.count) 行）").font(.caption).foregroundStyle(Palette.secondary).hitTarget()
+            .padding(.vertical, picture ? 10 : (previewable ? 8 : 0))
+
+            if previewing {
+                SandboxedHTML(html: code, dark: scheme == .dark)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // Long lines wrap, as in the web app, rather than scrolling sideways.
+                Text(highlighted)
+                    // A size down in a picture.
+                    .font(.system(picture ? .footnote : .subheadline, design: .monospaced))
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, lines.count > cap ? 4 : 12)
+                if lines.count > cap {
+                    Button { expanded.toggle() } label: {
+                        Text(expanded ? "收起" : "展开全部（\(lines.count) 行）").font(.caption).foregroundStyle(Palette.secondary).hitTarget()
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 14)
             }
         }
         .background(Palette.field, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// The code in the palette's greys: keywords and keys in ink, strings in the second grey,
+    /// comments in the third. Nothing brighter — code is not what the reply is about.
+    private var highlighted: AttributedString {
+        var out = AttributedString()
+        for segment in CodeHighlight.segments(in: shown, language: language) {
+            var piece = AttributedString(segment.text)
+            switch segment.kind {
+            case .plain:
+                break
+            case .keyword, .key:
+                piece.foregroundColor = Palette.ink
+                piece.inlinePresentationIntent = .stronglyEmphasized
+            case .string:
+                piece.foregroundColor = Palette.secondary
+            case .comment:
+                piece.foregroundColor = Palette.faint
+            case .number:
+                piece.foregroundColor = Palette.ink
+            }
+            out += piece
+        }
+        return out
     }
 }
 
