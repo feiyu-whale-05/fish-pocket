@@ -13,6 +13,11 @@ struct ComposerTray: View {
     let files: () -> Void
     let pick: (Candidate) -> Void
     let setPermission: (String) -> Void
+    /// 润色: rewrite the draft before sending; `undoPolish` puts the original back.
+    var polish: () -> Void = {}
+    var undoPolish: () -> Void = {}
+    var canUndoPolish = false
+    var polishing = false
     /// In a popover (a wide window), which takes its height from the tray: the first page's rows,
     /// or room for a page the tray leads to.
     var popover = false
@@ -70,6 +75,27 @@ struct ComposerTray: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
+                // Rewriting the draft is about the words, not the model: offered in every chat.
+                Section {
+                    Button {
+                        dismiss()
+                        polish()
+                    } label: {
+                        Label("润色", systemImage: "wand.and.stars")
+                    }
+                    .disabled(polishing)
+                    .foregroundStyle(Palette.ink)
+                    if canUndoPolish {
+                        Button {
+                            dismiss()
+                            undoPolish()
+                        } label: {
+                            Label("撤销润色", systemImage: "arrow.uturn.backward")
+                        }
+                        .foregroundStyle(Palette.ink)
+                    }
+                }
+                .groupedRow()
                 // A Bot's model, thinking level and permission are its own, set on its page;
                 // a group's members each answer on theirs.
                 if bot == nil { modelSettings }

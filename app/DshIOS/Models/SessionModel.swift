@@ -789,6 +789,24 @@ final class SessionModel {
         refreshProjections()
     }
 
+    /// 润色: rewrite a draft without sending it. The engine's `ios-polish` route makes one model
+    /// call and records nothing, so nothing is added to this conversation.
+    func polish(_ text: String, provider: String, model: String, effort: String?) async throws -> String {
+        var request = client.request(client.origin.appendingPathComponent("api/ios-polish"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        var body: [String: JSON] = ["text": .string(text), "provider": .string(provider), "model": .string(model)]
+        if let effort { body["reasoningEffort"] = .string(effort) }
+        request.httpBody = try JSONEncoder().encode(JSON.object(body))
+        let (data, response) = try await client.session.data(for: request)
+        let reply = (try? JSON.parse(data)) ?? .null
+        if let message = reply["error"]["message"].string { throw PolishFailure(message: message) }
+        guard let polished = reply["text"].string, !polished.isEmpty else {
+            throw PolishFailure(message: String(localized: "润色没有返回内容，请稍后再试"))
+        }
+        return polished
+    }
+
     func runCommand(_ line: String) async {
         do { try await executeCommand(line) }
         catch { self.error = error.localizedDescription }

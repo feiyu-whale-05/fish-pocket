@@ -20,6 +20,8 @@ struct ModelSearchList: View {
         case newSessions
         /// A Bot's model and level, saved on the Bot (`provider/model` refs, as ds-bot names them).
         case bot(String)
+        /// The model 润色 uses (设置 → 润色模型); unset follows the global default.
+        case polish
     }
 
     let target: Target
@@ -276,6 +278,7 @@ struct ModelSearchList: View {
         switch target {
         case .session(let model): context.selection(model)
         case .newSessions: context.catalogDefault
+        case .polish: PolishSettings.model
         case .bot(let id):
             app.botTeam.bot(id)?.model.flatMap { ref in
                 ref.firstIndex(of: "/").map { (String(ref[..<$0]), String(ref[ref.index(after: $0)...]), app.botTeam.bot(id)?.effort) }
@@ -301,6 +304,9 @@ struct ModelSearchList: View {
             } catch {
                 app.showToast(error.localizedDescription, tone: .warning)
             }
+        case .polish:
+            PolishSettings.model = (choice.provider, choice.model, effort)
+            app.showToast(String(localized: "润色会用\(choice.name)"))
         case .bot(let id):
             guard let bot = app.botTeam.bot(id) else { return }
             await app.botTeam.update(bot, ["model": .string(choice.provider + "/" + choice.model), "effort": effort.map(JSON.string) ?? .null])

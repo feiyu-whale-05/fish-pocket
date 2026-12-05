@@ -119,6 +119,10 @@ struct ComposerView: View {
     @State private var showModels = false
     @State private var showPermissions = false
     @State private var showTray = false
+    /// 润色 is running: the tray's row says so rather than starting a second rewrite.
+    @State private var polishing = false
+    /// The draft before the last 润色, until it is undone.
+    @State private var polishUndo: String?
     @State private var showEditor = false
     /// The draft runs past three lines: long text moves to the full editor.
     @State private var tall = false
@@ -440,8 +444,46 @@ struct ComposerView: View {
             files: { leaveTray { showFiles = true } },
             pick: { candidate in leaveTray { pick(candidate, over: nil) } },
             setPermission: applyPermission,
+            polish: polishDraft,
+            undoPolish: undoPolishDraft,
+            canUndoPolish: polishUndo != nil,
+            polishing: polishing,
             popover: popover
         )
+    }
+
+    // MARK: 润色
+
+    /// Rewrite the draft in place: one model call, nothing sent and nothing written to the
+    /// conversation. The model is 设置 → 润色模型, or the global default when that is unset.
+    private func polishDraft() {
+        let text = composer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !polishing else { return }
+        let chosen = PolishSettings.model ?? model.modelSelection ?? context.catalogDefault
+        guard let chosen else {
+            app.showToast(String(localized: "先选一个模型"), tone: .warning)
+            return
+        }
+        polishing = true
+        Task {
+            defer { polishing = false }
+            do {
+                let polished = try await model.polish(text, provider: chosen.provider, model: chosen.model, effort: chosen.effort)
+                // Only replace what was polished: typing while it runs keeps their words.
+                guard composer.text.trimmingCharacters(in: .whitespacesAndNewlines) == text else { return }
+                polishUndo = composer.text
+                composer.text = polished
+                app.showToast(String(localized: "已润色，可在「＋」里撤销"))
+            } catch {
+                app.showToast(error.localizedDescription, tone: .warning)
+            }
+        }
+    }
+
+    private func undoPolishDraft() {
+        guard let original = polishUndo else { return }
+        composer.text = original
+        polishUndo = nil
     }
 
     /// Leave the tray for a picker, which can only present once the tray is gone.
