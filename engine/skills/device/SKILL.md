@@ -13,7 +13,7 @@ Run `device <capability> [action] [--flag value]` through `bash`. `device <capab
 | `reminders` | list, create, complete, delete | Their Reminders app |
 | `contacts` | search, get | Look someone up when another step needs a number or address |
 | `photos` | list, albums, export, save, delete, favorite, hide, createAlbum, renameAlbum, deleteAlbum, addToAlbum, removeFromAlbum | The photo library |
-| `location` | current, geocode, reverse | Where the phone is; addresses to coordinates and back |
+| `location` | current, geocode, reverse | Where the phone is; addresses to coordinates and back. The phone does not say whether a fix came from GPS, Wi-Fi or cell — say how accurate it is instead |
 | `maps` | search, eta, route | Places, and travel between two coordinates |
 | `weather` | current, hourly, daily | Forecast for a coordinate (not a place name) |
 | `music` | search, playlists, play, pause, next, previous, now | Their own music library and playback |
