@@ -205,6 +205,40 @@
         }
       }
     },
+    "主屏幕图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Screen icon"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono de la pantalla de inicio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホーム画面のアイコン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "홈 화면 아이콘"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主畫面圖示"
+          }
+        }
+      }
+    },
     "仍要清理" : {
       "localizations" : {
         "en" : {
@@ -579,6 +613,40 @@
         }
       }
     },
+    "图标角标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icon badge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distintivo del icono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンのバッジ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아이콘 배지"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圖示標記"
+          }
+        }
+      }
+    },
     "图片在库里不保留文件名，只显示类型。同一个文件发过多次只存一份。" : {
       "localizations" : {
         "en" : {
@@ -643,6 +711,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "圖片請求快取"
+          }
+        }
+      }
+    },
+    "在图标上显示等你处理的数量，和标签栏上的数字一致。关掉后图标上不再显示数字。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows how many things wait on you, on the app icon — the same number as the tab bar. Turned off, the icon shows no number."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra en el icono cuántas cosas te esperan, el mismo número que en la barra de pestañas. Si lo desactivas, el icono no muestra ningún número."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリアイコンに、あなたの対応待ちの件数を表示します。タブバーの数字と同じです。オフにすると、アイコンに数字は出ません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 아이콘에 처리 대기 중인 개수를 표시합니다. 탭 막대의 숫자와 같습니다. 끄면 아이콘에 숫자가 표시되지 않습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在圖示上顯示等你處理的數量，和標籤列上的數字一致。關掉後圖示上不再顯示數字。"
           }
         }
       }

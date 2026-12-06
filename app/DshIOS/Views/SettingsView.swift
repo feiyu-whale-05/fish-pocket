@@ -56,6 +56,7 @@ private struct SettingsList: View {
     @State private var languageChoice = AppLanguage.chosen ?? "system"
     @State private var languageChanged = false
     @AppStorage(WidgetSnapshotWriter.showTitlesKey) private var widgetTitles = true
+    @AppStorage(IconBadge.settingKey) private var iconBadge = true
     /// Pushed from the 探索 tab rather than the root of the sheet (`SettingsView.pushed`).
     let pushed: Bool
 
@@ -102,6 +103,14 @@ private struct SettingsList: View {
                 Text("关掉后，主屏幕和锁屏小组件只显示数量和状态。设备锁定时，标题总会被打码。")
             }
             .onChange(of: widgetTitles) { WidgetSnapshotWriter.shared.refresh() }
+
+            Section {
+                Toggle(isOn: $iconBadge) { Label("图标角标", systemImage: "app.badge") }
+            } header: {
+                Text("主屏幕图标")
+            } footer: {
+                Text("在图标上显示等你处理的数量，和标签栏上的数字一致。关掉后图标上不再显示数字。")
+            }
 
             Section {
                 if let theme = mirror.namespace("ui-theme") {

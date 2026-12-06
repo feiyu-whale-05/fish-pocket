@@ -68,6 +68,8 @@ struct MainView: View {
     @State private var rowFrames = DrawerRowFrames()
     /// The tab bar's badges, as `HomeBadgeCounter` counts them.
     @State private var badges = HomeBadges()
+    /// 设置 → 主屏幕图标 → 图标角标: the same numbers on the app icon.
+    @AppStorage(IconBadge.settingKey) private var iconBadge = true
     /// Moves on whenever the person goes somewhere (another conversation, back to the list, another
     /// tab, the Bot pages) or asks for another new conversation (`beginNavigation`): a new
     /// conversation still being made then leaves them where they went, or gives way to the newer one.
@@ -224,6 +226,12 @@ struct MainView: View {
         // Counted outside this body. Counted here, every change to the session list or to what the
         // Bots are doing would redraw this view, and with it the list and the conversation it builds.
         .background { HomeBadgeCounter(badges: $badges) }
+        .onChange(of: badges, initial: true) { _, counts in
+            IconBadge.update(waiting: counts.waiting, botPending: counts.botPending, enabled: iconBadge)
+        }
+        .onChange(of: iconBadge) { _, enabled in
+            IconBadge.update(waiting: badges.waiting, botPending: badges.botPending, enabled: enabled)
+        }
         // The drawer and the Bot pages, which have no way to the store themselves.
         .onChange(of: app.pluginStoreRequest) { _, token in
             guard token != nil, scenePhase != .background else { return }
