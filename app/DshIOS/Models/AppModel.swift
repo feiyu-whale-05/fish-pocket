@@ -653,7 +653,11 @@ final class AppModel {
     /// show on the row of the chat being read.
     private func observeRunning(_ id: String, from old: Bool, to running: Bool) {
         if running { completionUnread.remove(id) }
-        else if old && id != currentSession && id != botTeam.visibleSession { completionUnread.insert(id) }
+        else if old && id != currentSession && id != botTeam.visibleSession {
+            completionUnread.insert(id)
+            // A subagent's own turns are steps of the conversation above, not news of its own.
+            if sessions[id]?.isSubagent != true { TurnNotifier.finished(sessions[id]) }
+        }
     }
 
     /// One shared `schedule/catalog` read for the drawer and settings counts, the row clock

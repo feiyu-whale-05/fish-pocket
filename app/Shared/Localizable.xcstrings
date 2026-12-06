@@ -35,6 +35,40 @@
         }
       }
     },
+    "App 不在前台时，一轮任务跑完会发一条通知；正在看的会话不会提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the app is not in front, a finished turn posts a notification. A conversation you are looking at stays quiet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando la app no está en primer plano, cada turno terminado envía una notificación. La conversación que estás viendo no avisa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリが前面にないとき、1 ターン終わるたびに通知します。開いている会話では通知しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱이 앞에 없을 때 한 턴이 끝나면 알림이 옵니다. 보고 있는 대화는 알리지 않습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 不在前景時，一輪任務跑完會發一則通知；正在看的會話不會提醒。"
+          }
+        }
+      }
+    },
     "App 本体、内置引擎和装好的插件。用不着的插件可以卸载。" : {
       "localizations" : {
         "en" : {
@@ -235,6 +269,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍要清理"
+          }
+        }
+      }
+    },
+    "任务完成时提醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify when a task finishes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar al terminar una tarea"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タスク完了時に通知"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 완료 시 알림"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任務完成時提醒"
+          }
+        }
+      }
+    },
+    "任务已完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task finished"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarea terminada"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タスクが完了しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 완료"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任務已完成"
           }
         }
       }
@@ -1833,6 +1935,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請在火山引擎主控台啟用豆包串流語音辨識模型 2.0，以及所選音色對應的語音合成服務。辨識的計費方式須與主控台的設定一致，若未另外選擇，請使用「小時版」。火山引擎依用量收費。通話音訊會直接傳送到火山引擎，App 不會儲存錄音。API Key 與按住說話共用，只儲存在這部裝置上。"
+          }
+        }
+      }
+    },
+    "这一轮已经跑完了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This turn has finished."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este turno ha terminado."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このターンは終わりました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이번 턴이 끝났어요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這一輪已經跑完了"
+          }
+        }
+      }
+    },
+    "通知" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notificaciones"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알림"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
           }
         }
       }

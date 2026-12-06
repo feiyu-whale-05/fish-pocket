@@ -56,6 +56,7 @@ private struct SettingsList: View {
     @State private var languageChoice = AppLanguage.chosen ?? "system"
     @State private var languageChanged = false
     @AppStorage(WidgetSnapshotWriter.showTitlesKey) private var widgetTitles = true
+    @AppStorage(TurnNotifier.settingKey) private var notifyOnFinish = true
     /// Pushed from the 探索 tab rather than the root of the sheet (`SettingsView.pushed`).
     let pushed: Bool
 
@@ -102,6 +103,15 @@ private struct SettingsList: View {
                 Text("关掉后，主屏幕和锁屏小组件只显示数量和状态。设备锁定时，标题总会被打码。")
             }
             .onChange(of: widgetTitles) { WidgetSnapshotWriter.shared.refresh() }
+
+            Section {
+                Toggle(isOn: $notifyOnFinish) { Label("任务完成时提醒", systemImage: "bell") }
+                    .onChange(of: notifyOnFinish) { _, on in if on { TurnNotifier.requestPermission() } }
+            } header: {
+                Text("通知")
+            } footer: {
+                Text("App 不在前台时，一轮任务跑完会发一条通知；正在看的会话不会提醒。")
+            }
 
             Section {
                 if let theme = mirror.namespace("ui-theme") {
