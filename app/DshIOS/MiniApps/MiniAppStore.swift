@@ -17,6 +17,13 @@ struct MiniApp: Identifiable, Hashable {
     let iconImage: URL?
     let summary: String?
     let folder: URL
+    /// The SDK version the app says it needs (`"sdk": "1.0"`); nil when it does not say.
+    var sdk: String? = nil
+    /// The phone's capabilities the app declared, each with the app's own reason (`permissions`).
+    var permissions: [String: String] = [:]
+    /// The script that runs with the page closed (`background`, a `.js` file in the folder;
+    /// MiniAppBackground.swift).
+    var background: String? = nil
 
     var catalogEntry: MiniAppSummary {
         // Named by what the file is now, so a redrawn icon reaches the widget.
@@ -47,21 +54,34 @@ struct MiniApp: Identifiable, Hashable {
         let manifest = folder.appending(path: "app.json")
         let json = (try? Data(contentsOf: manifest)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         // A string, or one per language (`{"zh-Hans": …, "en": …}`): the app's language, else English.
-        func text(_ key: String) -> String? {
+        func text(_ raw: Any?) -> String? {
             let value: String?
-            if let byLanguage = json[key] as? [String: String] {
+            if let byLanguage = raw as? [String: String] {
                 let language = Bundle.main.preferredLocalizations.first ?? "en"
                 let base = language.split(separator: "-").first.map(String.init) ?? language
                 value = byLanguage[language] ?? byLanguage[base] ?? byLanguage["en"] ?? byLanguage.values.first
             } else {
-                value = json[key] as? String
+                value = raw as? String
             }
             return value.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         }
+        func text(_ key: String) -> String? { text(json[key]) }
         let image = folder.appending(path: iconFile)
+        // Each with its reason, a string or one per language; a capability named without one still counts.
+        var permissions: [String: String] = [:]
+        for (name, reason) in json["permissions"] as? [String: Any] ?? [:] { permissions[name] = text(reason).map { String($0.prefix(300)) } ?? "" }
         return MiniApp(id: id, name: text("name").map { String($0.prefix(40)) } ?? id, icon: emoji(text("icon")) ?? defaultIcon,
                        color: text("color") ?? defaultColor, iconImage: files.fileExists(atPath: image.path) ? image : nil,
-                       summary: text("description"), folder: folder)
+                       summary: text("description"), folder: folder, sdk: text("sdk"), permissions: permissions,
+                       background: text("background").flatMap(backgroundScript))
+    }
+
+    /// A `.js` file of the app's own, by its path in the folder: nothing hidden, nothing outside it.
+    private static func backgroundScript(_ path: String) -> String? {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard path.hasSuffix(".js"), !path.hasPrefix("/"), path.count <= 200,
+              parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else { return nil }
+        return path
     }
 
     /// `index.html`, else the first of `componentEntries`.
@@ -113,6 +133,8 @@ final class MiniAppStore {
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id < $1.0.id }
             .map(\.0)
         loaded = true
+        // The pinned app's tab follows a new name or icon.
+        MiniAppPin.shared.reload()
         // What the agent wrote while no one looked: published now, not when it is opened. Not while an
         // agent works, which may be halfway through an app; its turn's end comes back here.
         if !MiniAppPublisher.agentBusy {
@@ -134,10 +156,15 @@ final class MiniAppStore {
         return MiniApp.load(Self.root.appending(path: id, directoryHint: .isDirectory))
     }
 
-    /// The folder and everything the app stored.
+    /// The folder and everything the app stored (its data is in the folder), what the user allowed
+    /// it, and its sessions, archived.
     func delete(_ app: MiniApp) async {
+        MiniAppBackground.shared.stop(app.id)
         try? FileManager.default.removeItem(at: app.folder)
         try? await WKWebsiteDataStore.remove(forIdentifier: app.dataStoreId)
+        MiniAppGrants.shared.forget(app.id)
+        MiniAppPin.shared.forget(app.id)
+        await MiniAppAgent.shared.forget(app.id)
         refresh()
     }
 }

@@ -6,7 +6,7 @@ import WidgetKit
 
 /// A voice call outside the app: in the Dynamic Island a voice mark (vermilion while she speaks)
 /// and the call's length; expanded and on the lock screen, who is on the line, what the call is
-/// doing, and 静音 and 结束. A tap opens the call's screen (`fishpocket://call`).
+/// doing, the AI label, and 静音 and 结束. A tap opens the call's screen (`fishpocket://call`).
 struct CallLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CallActivityAttributes.self) { context in
@@ -30,6 +30,7 @@ struct CallLiveActivity: Widget {
                     VStack(spacing: 2) {
                         Text(context.attributes.title).font(.headline).lineLimit(1)
                         Text(CallPhaseLabel.text(state)).font(.caption).foregroundStyle(CallTint.of(state))
+                        CallAILabel()
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -118,6 +119,17 @@ private struct CallMark: View {
     }
 }
 
+/// The AI label, as the app shows it under a conversation's title.
+private struct CallAILabel: View {
+    var body: some View {
+        Text("内容由 AI 生成")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+}
+
 /// The call's length, counting up. The timer text takes all the width it is given, so it says
 /// which side it keeps to.
 private struct CallElapsed: View {
@@ -166,7 +178,11 @@ private struct CallLockScreen: View {
             HStack(spacing: 12) {
                 CallMark(state: state, avatar: avatar, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title).font(.headline).lineLimit(1)
+                        Spacer(minLength: 0)
+                        CallAILabel().layoutPriority(1)
+                    }
                     HStack(spacing: 4) {
                         Text(CallPhaseLabel.text(state)).foregroundStyle(CallTint.of(state))
                         Text(verbatim: "·").foregroundStyle(.secondary)

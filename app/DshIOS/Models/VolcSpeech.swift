@@ -72,6 +72,12 @@ final class VolcSpeech {
     /// The relay refused the runtime key: the account issues a new one.
     @ObservationIgnored var onRuntimeKeyRefused: (() -> Void)?
     @ObservationIgnored private var lastRepair: Date?
+    /// Whether the user is verified by real name: a Fish Pocket account with a phone number. Set by
+    /// the app model, which has the account.
+    @ObservationIgnored var realNameVerified: (@MainActor () async -> Bool)?
+    /// Speech on the user's own key was held back: the app explains, and offers signing in.
+    @ObservationIgnored var onRealNameRequired: (@MainActor () -> Void)?
+    @ObservationIgnored private var lastRealNameNotice: Date?
 
     /// What to connect with, on the route picked; nil until that route is set up.
     var credential: VolcCredential? {
@@ -86,6 +92,20 @@ final class VolcSpeech {
     }
 
     var configured: Bool { credential != nil }
+
+    private var synthesis3Credential: VolcCredential?
+
+    var synthesis3Enabled: Bool {
+        guard let credential else { return false }
+        return route == .ownKey || synthesis3Credential == credential
+    }
+
+    func refreshSynthesis3() async {
+        guard let credential, route == .fishPocket else { return }
+        let available = await credential.synthesis3Available()
+        guard !Task.isCancelled, credential == self.credential else { return }
+        synthesis3Credential = available ? credential : nil
+    }
 
     private init() {
         key = VoiceKeychain.load()
@@ -118,6 +138,23 @@ final class VolcSpeech {
         if let lastRepair, Date.now.timeIntervalSince(lastRepair) < 30 { return }
         lastRepair = .now
         onRuntimeKeyRefused?()
+    }
+
+    /// Whether speech may be made with `credential` now. The mainland edition makes it on the
+    /// user's own key only once they are verified by real name, as the engine holds back chat on
+    /// their own keys (engine/plugins/fish-pocket/own-keys.mjs). Making speech is generation;
+    /// hearing it (recognition) is not, and is never held. What is spoken is a reply that was
+    /// reviewed already, so nothing more is sent anywhere. Held back, the app explains, once for
+    /// what comes together (a call's first connection and its first reply).
+    static func synthesisAllowed(_ credential: VolcCredential) async -> Bool {
+        guard case .ownKey = credential, Edition.isMainland, FishPocketAPI.available else { return true }
+        let speech = shared
+        if await speech.realNameVerified?() == true { return true }
+        if speech.lastRealNameNotice.map({ Date.now.timeIntervalSince($0) > 2 }) ?? true {
+            speech.lastRealNameNotice = .now
+            speech.onRealNameRequired?()
+        }
+        return false
     }
 
     /// The account signed in, out, or got a new runtime key.
@@ -183,16 +220,52 @@ enum VolcCredential: Sendable, Equatable {
     static let recognitionEndpoint = URL(string: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async")!
     static let synthesisEndpoint = URL(string: "wss://openspeech.bytedance.com/api/v3/tts/bidirection")!
     static let synthesisResource = "seed-tts-2.0"
+    private static let synthesis3Path = "/v1/speech/synthesis-3"
 
-    /// The handshake for `service`, with a fresh connection id.
-    func request(_ service: Service) -> URLRequest {
+    func synthesis3Available() async -> Bool {
+        switch self {
+        case .ownKey:
+            return true
+        case .fishPocket(let base, let runtimeKey):
+            let reply = try? await FishPocketHTTP(base: base).send("GET", Self.synthesis3Path, bearer: runtimeKey)
+            return reply?["available"].bool == true
+        }
+    }
+
+    func synthesis3Request(voice: String) -> URLRequest {
+        var request: URLRequest
+        let id = UUID().uuidString
+        switch self {
+        case .ownKey(let key, _):
+            var url = URL(string: "wss://voice.cn-beijing.volces.com/api/v3/text-to-speech")!
+            url.append(component: voice)
+            url.append(component: "streaming-input")
+            request = URLRequest(url: url)
+            request.setValue(key, forHTTPHeaderField: "X-Api-Key")
+            request.setValue(id, forHTTPHeaderField: "X-Request-Id")
+        case .fishPocket(let base, let runtimeKey):
+            var components = URLComponents(url: base.appending(path: Self.synthesis3Path), resolvingAgainstBaseURL: false)!
+            components.scheme = "wss"
+            components.queryItems = [URLQueryItem(name: "voice", value: voice)]
+            request = URLRequest(url: components.url!)
+            request.setValue("Bearer \(runtimeKey)", forHTTPHeaderField: "Authorization")
+            request.setValue(FishPocketAPI.clientBundle, forHTTPHeaderField: FishPocketAPI.clientBundleHeader)
+            request.setValue(id, forHTTPHeaderField: "X-Api-Connect-Id")
+        }
+        request.timeoutInterval = 15
+        return request
+    }
+
+    /// The handshake for `service`, with a fresh connection id. Synthesis is on `voiceResource`,
+    /// the resource of the voice spoken in; the relay picks its own.
+    func request(_ service: Service, voiceResource: String = Self.synthesisResource) -> URLRequest {
         let id = UUID().uuidString
         var request: URLRequest
         switch self {
         case .ownKey(let key, let resource):
             request = URLRequest(url: service == .recognition ? Self.recognitionEndpoint : Self.synthesisEndpoint)
             request.setValue(key, forHTTPHeaderField: "X-Api-Key")
-            request.setValue(service == .recognition ? resource : Self.synthesisResource, forHTTPHeaderField: "X-Api-Resource-Id")
+            request.setValue(service == .recognition ? resource : voiceResource, forHTTPHeaderField: "X-Api-Resource-Id")
         case .fishPocket(let base, let runtimeKey):
             var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
             components.scheme = "wss"
@@ -212,12 +285,13 @@ enum VolcCredential: Sendable, Equatable {
     }
 
     /// Why the handshake was refused, from its HTTP status; nil when it was not.
-    func refusal(_ response: URLResponse?, _ service: Service) -> Error? {
+    func refusal(_ response: URLResponse?, _ service: Service, synthesis3: Bool = false) -> Error? {
         guard let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 else { return nil }
         switch self {
         case .ownKey:
             guard [401, 403].contains(status) else { return nil }
-            return service == .recognition ? VoiceError.rejected : CallError.synthesisRefused
+            if service == .recognition { return VoiceError.rejected }
+            return synthesis3 ? CallError.synthesis3Refused : CallError.synthesisRefused
         case .fishPocket:
             switch status {
             case 401:
@@ -225,6 +299,7 @@ enum VolcCredential: Sendable, Equatable {
                 return VoiceError.fishPocketSignedOut
             case 402: return VoiceError.fishPocketBalance
             case 429: return VoiceError.fishPocketBusy
+            case 451: return VoiceError.fishPocketPhone
             default: return VoiceError.fishPocketUnavailable
             }
         }
@@ -240,9 +315,12 @@ enum VolcCredential: Sendable, Equatable {
 
     /// A refusal that trying again will not cure.
     static func fatal(_ error: Error) -> Bool {
-        if case .synthesisRefused? = error as? CallError { return true }
+        switch error as? CallError {
+        case .synthesisRefused?, .synthesis3Refused?, .customVoiceRefused?, .customVoiceMismatch?, .customVoiceNeedsOwnKey?, .realNameRequired?: return true
+        default: break
+        }
         switch error as? VoiceError {
-        case .rejected?, .noQuota?, .fishPocketSignedOut?, .fishPocketBalance?: return true
+        case .rejected?, .noQuota?, .fishPocketSignedOut?, .fishPocketBalance?, .fishPocketPhone?: return true
         default: return false
         }
     }
@@ -262,6 +340,8 @@ enum VoiceError: LocalizedError {
     /// The relay does not know this device's runtime key (signed out elsewhere, key revoked).
     case fishPocketSignedOut
     case fishPocketBalance
+    /// The account has no phone number bound, which this app asks for before speech on credits.
+    case fishPocketPhone
     case fishPocketBusy
     case fishPocketUnavailable
 
@@ -278,6 +358,7 @@ enum VoiceError: LocalizedError {
         case .timedOut: String(localized: "识别超时，请再说一次")
         case .fishPocketSignedOut: String(localized: "Fish Pocket 登录已失效，正在重新连接，请稍后再试")
         case .fishPocketBalance: String(localized: "Fish Pocket 余额不足，请到探索 → 模型设置 → Fish Pocket 账号充值（iOS 17 的 iPad 上在侧边栏）")
+        case .fishPocketPhone: String(localized: "绑定手机号后才能用 Fish Pocket 语音，请到探索 → 模型设置 → Fish Pocket 账号绑定（iOS 17 的 iPad 上在侧边栏）")
         case .fishPocketBusy: String(localized: "同时进行的语音太多，请稍后再试")
         case .fishPocketUnavailable: String(localized: "Fish Pocket 的语音服务暂时不可用，请稍后再试")
         }

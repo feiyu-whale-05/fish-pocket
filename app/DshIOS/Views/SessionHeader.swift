@@ -29,6 +29,14 @@ struct SessionTitleMenu: View {
     private var title: String { durableTitle ?? String(localized: "新会话") }
 
     var body: some View {
+        BarTitleRoom { capsule } content: { room in
+            menu(room: room)
+                .accessibilityLabel(Text("会话：\(title)"))
+                .accessibilityHint("打开会话菜单")
+        }
+    }
+
+    private func menu(room: CGFloat?) -> some View {
         Menu {
             Section {
                 Button(action: chooseModel) {
@@ -56,21 +64,23 @@ struct SessionTitleMenu: View {
                 Button { app.copySessionId(sessionId) } label: { Label("复制会话 ID", systemImage: "doc.on.doc") }
             }
         } label: {
-            VStack(spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(title).font(.callout.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.secondary)
-                }
-                AIContentLabel()
-            }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: crowded && sizeClass == .compact ? 176 : 240)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .barTitleGlass()
+            capsule.frame(maxWidth: room)
         }
-        .accessibilityLabel(Text("会话：\(title)"))
-        .accessibilityHint("打开会话菜单")
+    }
+
+    private var capsule: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text(title).font(.callout.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Palette.secondary)
+            }
+            AIContentLabel()
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: crowded && sizeClass == .compact ? 176 : 240)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .barTitleGlass()
     }
 }
 
