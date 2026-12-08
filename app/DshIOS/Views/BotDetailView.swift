@@ -38,10 +38,13 @@ struct BotDetailView: View {
                     .groupedList()
                     .sheet(isPresented: $appearanceOpen) { BotAppearanceSheet(botId: bot.id) }
                     .sheet(item: $exchange) { BotExchangeSheet(pair: $0) }
-                    .confirmationDialog("删除\(bot.name)？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                    // An alert, not a confirmation dialog: from iOS 26 the dialog is a popover
+                    // pointing at the middle of the list, and on iOS 27 it has no 取消.
+                    .alert("删除\(bot.name)？", isPresented: $confirmingDelete) {
+                        Button("取消", role: .cancel) {}
                         Button("删除", role: .destructive) { Task { await delete(bot) } }
                     } message: {
-                        Text("它的私聊、记忆和定时任务都会删掉，它也会退出所有群聊。")
+                        Text("它的私聊记录会永久删除，无法恢复；记忆和定时任务也会移除，它会退出所有群聊。") + Text(verbatim: "\n") + SessionDeletion.warning
                     }
                 } else {
                     ContentUnavailableView("这个 Bot 已不在团队里", systemImage: "person.slash")
@@ -297,7 +300,7 @@ struct BotDetailView: View {
 
     private func delete(_ bot: BotInfo) async {
         Haptics.firm()
-        if await app.botTeam.run("delete-bot", ["id": .string(bot.id)]) {
+        if await app.botTeam.deleteBot(bot) {
             dismiss()
             app.botTeam.openRequest = BotOpenRequest(route: nil)
         }
@@ -347,6 +350,7 @@ struct BotMemoryPage: View {
                         }
                         .swipeActions {
                             Button("删除", role: .destructive) { Task { await forget(entry) } }
+                                .tint(Palette.swipeDestructive)
                         }
                         .contextMenu {
                             Button("删除", systemImage: "trash", role: .destructive) { Task { await forget(entry) } }

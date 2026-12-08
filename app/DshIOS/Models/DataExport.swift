@@ -88,6 +88,7 @@ final class DataExport {
                 "format": .string(Self.format),
                 "version": .number(Double(Self.version)),
                 "exportedAt": .string(Self.time(Date())),
+                "notice": .string(AIMark.words),
                 "app": [
                     "name": "Fish Pocket",
                     "version": .string(info?["CFBundleShortVersionString"] as? String ?? ""),

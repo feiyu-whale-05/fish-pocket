@@ -431,7 +431,8 @@ final class ReadAloud {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            onError?(error.localizedDescription)
+            // Held back for real-name verification: the app has explained already.
+            if error as? CallError != .realNameRequired { onError?(error.localizedDescription) }
         }
         guard !Task.isCancelled else { return }
         task = nil

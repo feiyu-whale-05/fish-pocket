@@ -142,6 +142,7 @@ struct RoomDetailView: View {
                 .swipeActions {
                     if room.members.count > 2 {
                         Button("移出", role: .destructive) { Task { await team.update(room, ["remove": [.string(id)]]) } }
+                            .tint(Palette.swipeDestructive)
                     }
                 }
             }

@@ -123,6 +123,7 @@ struct BotScheduleSection: View {
                     }
                     .swipeActions {
                         Button(role: .destructive) { Task { _ = await schedules.delete(task, app: app) } } label: { Label("删除", systemImage: "trash") }
+                            .tint(Palette.swipeDestructive)
                         if schedules.pausable(task) {
                             let running = task["status"].string == "active"
                             Button { Task { await schedules.setActive(task, !running, app: app) } } label: {
