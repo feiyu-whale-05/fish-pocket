@@ -37,12 +37,15 @@ engine="$app_dir/nodejs-project"
 dsh="$(node -p "require('$engine/node_modules/@deepseek-ai/dsh/package.json').version")"
 bot="$(node -p "require('$engine/node_modules/ds-bot/package.json').version")"
 imagegen="$(node -p "require('$engine/node_modules/dsh-image-gen/package.json').version")"
+deleter="$(node -p "require('$engine/node_modules/@xrn1997/dsh-session-delete/package.json').version")"
 pinned_dsh="$(node -p "require('$root/engine/package.json').dependencies['@deepseek-ai/dsh']")"
 pinned_bot="$(node -p "require('$root/engine/plugins/ios-host/pins.json')['ds-bot'].version")"
 pinned_imagegen="$(node -p "require('$root/engine/plugins/ios-host/pins.json')['dsh-image-gen'].version")"
+pinned_deleter="$(node -p "require('$root/engine/plugins/ios-host/pins.json')['@xrn1997/dsh-session-delete'].version")"
 app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_dir/Info.plist")"
 app_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app_dir/Info.plist")"
-printf 'app %s (%s) · engine dsh %s · ds-bot %s · dsh-image-gen %s\n' "$app_version" "$app_build" "$dsh" "$bot" "$imagegen"
+printf 'app %s (%s) · engine dsh %s · ds-bot %s · dsh-image-gen %s · dsh-session-delete %s\n' \
+  "$app_version" "$app_build" "$dsh" "$bot" "$imagegen" "$deleter"
 
 # Every screen the Debug build routes by launch argument (MainView.openForChecks,
 # ConversationView). Each is terminated first so the launch argument is re-read.
@@ -124,6 +127,9 @@ check "ds-bot bundle is $bot (pins.json says $pinned_bot)" \
 check "dsh-image-gen bundle is $imagegen (pins.json says $pinned_imagegen)" \
   "r.result.value.some(b => b.name === 'dsh-image-gen' && b.version === '$imagegen')" "$bundles"
 [ "$imagegen" = "$pinned_imagegen" ] || { echo "FAIL pins.json pins dsh-image-gen $pinned_imagegen, bundle has $imagegen"; fail=1; }
+check "dsh-session-delete bundle is $deleter (pins.json says $pinned_deleter)" \
+  "r.result.value.some(b => b.name === '@xrn1997/dsh-session-delete' && b.version === '$deleter')" "$bundles"
+[ "$deleter" = "$pinned_deleter" ] || { echo "FAIL pins.json pins dsh-session-delete $pinned_deleter, bundle has $deleter"; fail=1; }
 
 rows="$(call pluginManager/listPlugins '{}')"
 check "bot row mounted without error" \

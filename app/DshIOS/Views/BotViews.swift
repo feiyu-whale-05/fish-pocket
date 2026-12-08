@@ -322,6 +322,8 @@ struct BotHomeView: View {
         .background(Palette.background)
         .navigationTitle("Bot")
         .navigationBarTitleDisplayMode(.inline)
+        // The notice before the first Bot chat (`Wellbeing`, the mainland edition).
+        .onAppear { Wellbeing.shared.offerNotice() }
         .toolbar {
             if let openDrawer { ToolbarItem(placement: .topBarLeading) { DrawerButton(action: openDrawer) } }
             if team.status == .ready {
@@ -627,7 +629,8 @@ struct BotHomeView: View {
         Button { Task { await app.botTeam.setFlags(id, pinned: !pinned) } } label: {
             Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin")
         }
-        .inkTint()
+        // Not the ink: under the white label it was near white in dark mode.
+        .tint(Palette.swipeBeside)
     }
 
     private func hideButton(_ id: String, hidden: Bool) -> some View {

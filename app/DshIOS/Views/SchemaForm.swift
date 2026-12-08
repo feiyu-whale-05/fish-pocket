@@ -1077,7 +1077,7 @@ private struct DictEditor: View {
                 if entries.isEmpty { Text("暂无条目").foregroundStyle(Palette.secondary) }
                 ForEach(entries, id: \.self) { entry in
                     SchemaField(context: context, key: entry, node: inner.with(label: entry), path: path + [entry], ownsRowActions: true)
-                        .swipeActions { Button("删除", role: .destructive) { context.save(path + [entry], nil) } }
+                        .swipeActions { Button("删除", role: .destructive) { context.save(path + [entry], nil) }.tint(Palette.swipeDestructive) }
                 }
             } footer: {
                 FieldNotes(node: node)
