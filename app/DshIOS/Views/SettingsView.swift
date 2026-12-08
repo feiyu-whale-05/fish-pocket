@@ -139,6 +139,8 @@ private struct SettingsList: View {
                 Section {
                     NavigationLink { WellbeingPage() } label: { row("安全使用", "checkmark.shield", Wellbeing.shared.minorOn ? String(localized: "未成年人模式") : "") }
                 }
+            }
+
             // Where a launch lands and whether a conversation takes the list's room: both are about
             // how the app opens, so they sit together rather than with the engine's settings.
             Section {
