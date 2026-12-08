@@ -1,6 +1,74 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "只有已归档的会话可以删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only archived conversations can be deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se pueden eliminar las conversaciones archivadas."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アーカイブした会話だけ削除できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보관한 대화만 삭제할 수 있습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有已封存的會話可以刪除。"
+          }
+        }
+      }
+    },
+    "只算对话记录，附件在「按文件大小排序」里。只有已归档的会话可以删除，删掉后只被它用过的图片也会一起清掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records only; attachments are under 按文件大小排序. Only archived conversations can be deleted, and deleting one clears the pictures only it used."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo registros; los adjuntos están en 按文件大小排序. Solo se pueden eliminar las conversaciones archivadas y, al hacerlo, se borran las imágenes que solo usaba ella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録だけを数えています。添付ファイルは「按文件大小排序」にあります。削除できるのはアーカイブした会話だけで、その会話だけが使っていた画像も消えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기록만 계산합니다. 첨부 파일은 「按文件大小排序」에 있습니다. 보관한 대화만 삭제할 수 있고, 그 대화만 쓰던 이미지도 함께 지워집니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只算會話記錄，附件在「按檔案大小排序」裡。只有已封存的會話可以刪除，刪掉後只被它用過的圖片也會一起清掉。"
+          }
+        }
+      }
+    },
     "欢迎使用 Fish Pocket" : {
       "localizations" : {
         "en" : {
@@ -235,6 +303,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fish Pocket 帳號是選用的"
+          }
+        }
+      }
+    },
+    "没有删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was deleted"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se eliminó nada"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除されませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "삭제되지 않았습니다"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有刪除"
           }
         }
       }
@@ -609,6 +711,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不同意"
+          }
+        }
+      }
+    },
+    "附件、会话记录和发出的动图是对话内容本身。已归档的会话可以在「按对话大小排序」里永久删除。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachments, records and sent animations are the conversation itself. An archived conversation can be deleted for good under 按对话大小排序."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los adjuntos, los registros y las animaciones enviadas son la conversación en sí. Una conversación archivada se puede eliminar para siempre en 按对话大小排序."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添付ファイル、会話の記録、送ったアニメーションは会話そのものです。アーカイブした会話は「按对话大小排序」から完全に削除できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "첨부 파일, 대화 기록, 보낸 애니메이션은 대화 자체입니다. 보관한 대화는 「按对话大小排序」에서 영구 삭제할 수 있습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附件、會話記錄和送出的動圖是對話內容本身。已封存的會話可以在「按對話大小排序」裡永久刪除。"
           }
         }
       }
@@ -1935,40 +2071,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "傳給模型的圖片要重新處理，正在回覆的這一輪可能傳圖失敗。"
-          }
-        }
-      }
-    },
-    "只算对话记录，附件在「按文件大小排序」里。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only the records are counted here; attachments are under “Sort by file size”."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquí solo se cuentan los registros; los adjuntos están en «Ordenar por tamaño de archivo»."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ここでは記録だけを数えています。添付ファイルは「ファイルサイズ順」にあります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "여기서는 기록만 계산해요. 첨부 파일은 '파일 크기순'에 있어요."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只算對話紀錄，附件在「依檔案大小排序」裡。"
           }
         }
       }
