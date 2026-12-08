@@ -209,12 +209,9 @@ final class ModelCatalog {
         return a.provider == b.provider && a.model == b.model && a.effort == b.effort
     }
 
-    /// The providers and failures of an answer; the default is weighed apart (`weigh`).
-    private func show(_ value: JSON) {
-        guard value != shown else { return }
-        shown = value
-        loaded = true
-        groups = ComposerContext.ordered(value["groups"].array.map { group in
+    /// The providers of a `session/modelCatalog` answer, in the app's order (Mini Apps read it too).
+    static func groups(of value: JSON) -> [ModelGroup] {
+        ComposerContext.ordered(value["groups"].array.map { group in
             let id = group["id"].string ?? ""
             return ModelGroup(id: id, name: ComposerContext.providerName(id, group["name"].string), models: group["models"].array.map { m in
                 ModelChoice(
@@ -226,6 +223,14 @@ final class ModelCatalog {
                 )
             })
         })
+    }
+
+    /// The providers and failures of an answer; the default is weighed apart (`weigh`).
+    private func show(_ value: JSON) {
+        guard value != shown else { return }
+        shown = value
+        loaded = true
+        groups = Self.groups(of: value)
         failures = value["failures"].array.map {
             let id = $0["id"].string ?? ""
             return (id, ComposerContext.providerName(id, $0["name"].string), $0["message"].string ?? "")
@@ -406,7 +411,7 @@ final class ComposerContext {
     /// The reasoning level in force, named as the catalog names it; nil when the model has none.
     func effortName(_ model: SessionModel) -> String? {
         guard let choice = currentChoice(model), !choice.reasoningEfforts.isEmpty,
-              let current = selection(model)?.effort ?? choice.defaultEffort else { return nil }
+              let current = selection(model)?.effort ?? choice.implicitEffort else { return nil }
         return choice.reasoningEfforts.first { $0.id == current }?.name
     }
 
@@ -415,13 +420,14 @@ final class ComposerContext {
         [modelName(model), effortName(model)].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// 「思考」maps to the adapter's `off` level and the model's default level.
+    /// 「思考」maps to the adapter's `off` level and the model's default level. With no level
+    /// picked it shows the level the request actually runs at (`ThinkingLevel.implicit`).
     func thinking(_ model: SessionModel) -> (choice: ModelChoice, on: String, off: String, isOn: Bool)? {
         guard let choice = currentChoice(model) else { return nil }
         let ids = choice.reasoningEfforts.map(\.id)
-        guard let off = ids.first(where: { ["off", "none", "disabled"].contains($0) }),
+        guard let off = ThinkingLevel.off(in: ids),
               let on = choice.defaultEffort.flatMap({ $0 == off ? nil : $0 }) ?? ids.last(where: { $0 != off }) else { return nil }
-        let current = selection(model)?.effort ?? choice.defaultEffort
+        let current = selection(model)?.effort ?? choice.implicitEffort
         return (choice, on, off, current != off)
     }
 

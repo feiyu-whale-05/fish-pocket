@@ -12,6 +12,14 @@ run() {
   "$out/$name"
 }
 
+# The same for a native capability (native/ios-native), whose rules are Objective-C.
+run_objc() {
+  local name="$1"; shift
+  xcrun clang -fobjc-arc -Inative/ios-native -framework Foundation -framework EventKit \
+    -o "$out/$name" "$@" "app/UnitTests/$name.m"
+  "$out/$name"
+}
+
 run BrowserOwnershipTests app/DshIOS/Browser/BrowserOwnership.swift
 run FishPocketBillingTests app/DshIOS/Core/JSON.swift app/DshIOS/Models/FishPocketBilling.swift
 run BrowserPreviewSettingTests app/DshIOS/Browser/BrowserPreviewSetting.swift
@@ -20,3 +28,10 @@ run OutputCutTests app/DshIOS/Core/OutputCut.swift
 run BareLinksTests app/DshIOS/Core/BareLinks.swift
 run BottomDocksTests app/DshIOS/Core/BottomDocks.swift
 run CallFarewellTests app/DshIOS/Call/CallFarewell.swift
+run ThinkingLevelTests app/DshIOS/Models/ThinkingLevel.swift
+run DeviceOutcomeTests app/DshIOS/Core/JSON.swift app/DshIOS/Models/DeviceOutcome.swift
+run ZipAppendTests app/DshIOS/Core/ZipAppend.swift
+run MarkdownListTests app/DshIOS/Core/MarkdownList.swift
+run MarkdownTableTests app/DshIOS/Core/MarkdownTable.swift
+run AIMarkTextTests app/DshIOS/Core/AIMarkText.swift
+TZ=America/New_York run_objc AlarmDateTests native/ios-native/caps_alarm.m

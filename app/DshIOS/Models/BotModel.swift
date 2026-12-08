@@ -126,6 +126,45 @@ struct RoomInfo: Identifiable, Hashable {
     var extraDirs: [String] { json["extraDirs"].array.compactMap(\.string) }
 }
 
+/// What the session list needs of the Bot team: its workspace and every Session it runs (the Bots'
+/// chats, the groups' and their members'). Kept across launches for the time before ds-bot answers
+/// (`BotModel.awaitedTeam`), in a file of its own: writing UserDefaults would redraw every view
+/// that reads it.
+struct KnownTeam: Codable, Equatable {
+    var workspaceId: String?
+    var sessionIds: Set<String> = []
+
+    /// Where ds-bot makes the team's workspace, unless the user moves it.
+    static let defaultFolder = "/.dsh/bot/workspace"
+
+    init(workspaceId: String? = nil, sessionIds: Set<String> = []) {
+        self.workspaceId = workspaceId
+        self.sessionIds = sessionIds
+    }
+
+    /// From ds-bot's `state`.
+    init(_ team: JSON) {
+        var ids = Set<String>()
+        for bot in team["bots"].array.map(BotInfo.init) { ids.formUnion(bot.chatSessions) }
+        for room in team["rooms"].array.map(RoomInfo.init) { ids.insert(room.sessionId); ids.formUnion(room.sessions) }
+        ids.remove("")
+        self.init(workspaceId: team["workspaceId"].string, sessionIds: ids)
+    }
+
+    private static let file = EnginePaths.data.appendingPathComponent("bot-team.json")
+    private static let queue = DispatchQueue(label: "bot-team")
+
+    static func load() -> KnownTeam? {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(KnownTeam.self, from: $0) }
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        let file = Self.file
+        Self.queue.async { try? data.write(to: file, options: .atomic) }
+    }
+}
+
 /// The Bot feature: ds-bot's team behind native pages. The plugin's HTTP route
 /// (`POST /api/bot` with `{endpoint, payload}`) answers `{ok, value}` or
 /// `{ok:false, error}`; `GET /api/bot/feed` is a Server-Sent Events stream that says when
@@ -352,6 +391,17 @@ final class BotModel {
     func capabilityStatus(_ name: String, of bot: BotInfo) -> JSON { live["capabilityStatuses"]?[bot.id][name] ?? .null }
     /// The connectors view: `{connectors:[Row], mail:{accounts, google, allowedRecipients, noDraftFor, pending?}}`.
     var connectors: [JSON] { live["connectors"]?["connectors"].array ?? [] }
+    /// The Sessions that are Bot chats (each with its earlier parts) and those of group chats (the
+    /// group's own and its members'): where the engine leaves things to DS Bot.
+    var chatSessions: (bots: Set<String>, groups: Set<String>) {
+        var bots = Set<String>()
+        var groups = Set<String>()
+        for bot in self.bots { bots.insert(bot.sessionId); bots.formUnion(bot.parts) }
+        for room in rooms { groups.insert(room.sessionId); groups.formUnion(room.sessions) }
+        bots.remove("")
+        groups.remove("")
+        return (bots, groups)
+    }
     var mail: JSON { live["connectors"]?["mail"] ?? .null }
     func connector(_ id: String) -> JSON? { connectors.first { $0["id"].string == id } }
     /// `{name, purpose, scope:'all'|[botId], requestedBy, createdAt, updatedAt}`; values never leave the engine.
@@ -364,7 +414,10 @@ final class BotModel {
     /// The connectors view comes back from every connector call; it is live data, so it is kept at once.
     func applyConnectors(_ value: JSON) {
         if value["connectors"].array.isEmpty && value["mail"].isNull { return }
-        if live["connectors"] != value { live["connectors"] = value }
+        if live["connectors"] != value {
+            live["connectors"] = value
+            ConnectorsSync.shared.sync()
+        }
     }
 
     /// The plugin's colour names (`colors`).
@@ -380,16 +433,65 @@ final class BotModel {
     }
 
     /// The team's workspace: its sessions are the Bots' and the groups', shown here, not in the drawer.
-    var teamWorkspaceId: String? { reachable ? team["workspaceId"].string : nil }
+    /// Until the plugin answers, the one it had before (`awaitedTeam`).
+    var teamWorkspaceId: String? {
+        if reachable { return team["workspaceId"].string }
+        return awaitingTeam ? awaitedTeam.workspaceId : nil
+    }
 
-    /// Every Session the team runs; the drawer leaves them out.
+    /// Every Session the team runs; the drawer leaves them out. Until the plugin answers, those it
+    /// ran before (`awaitedTeam`).
     var teamSessionIds: Set<String> {
-        guard reachable else { return [] }
-        var ids = Set<String>()
-        for bot in bots { ids.formUnion(bot.chatSessions) }
-        for room in rooms { ids.insert(room.sessionId); ids.formUnion(room.sessions) }
-        ids.remove("")
-        return ids
+        if reachable { return KnownTeam(team).sessionIds }
+        return awaitingTeam ? awaitedTeam.sessionIds : []
+    }
+
+    /// The team as it was last read, kept across launches (`KnownTeam`). The engine lists the
+    /// Sessions long before ds-bot answers (ten seconds and more after a cold launch, and again after
+    /// an engine restart): meanwhile the team is taken to be what it was, so its Sessions do not show
+    /// in the session list, nor count on the 会话 tab, as a folder of ordinary conversations that
+    /// would open as such. With none kept yet (the first launch of a version that keeps it), ds-bot's
+    /// own folder stands in: the workspace it makes for the team, and what that holds.
+    private var awaitedTeam: KnownTeam {
+        if let knownTeam { return knownTeam }
+        guard let folder = app.workspaces.first(where: { $0.path.hasSuffix(KnownTeam.defaultFolder) }) else { return KnownTeam() }
+        return KnownTeam(workspaceId: folder.id, sessionIds: Set(folder.sessionIds))
+    }
+    @ObservationIgnored private var knownTeam = KnownTeam.load()
+
+    /// ds-bot is expected to answer: the plugin list is still being read, or the plugin is on and
+    /// starting. Not once it is uninstalled or switched off, nor when it has kept silent too long to
+    /// be starting (a plugin that failed to load is still on): the team's Sessions then show as
+    /// conversations, as they do without it.
+    private var awaitingTeam: Bool {
+        switch status {
+        case .notInstalled, .disabled: false
+        case .unknown, .wrongVersion, .ready: !waitedOut
+        }
+    }
+    /// ds-bot has not answered for `teamWait` since the engine connected or since it last answered.
+    private(set) var waitedOut = false
+    @ObservationIgnored private var silentSince: ContinuousClock.Instant?
+    /// Far longer than ds-bot takes to load on a phone.
+    private static let teamWait: Duration = .seconds(90)
+
+    private func noteSilence() {
+        guard !reachable else {
+            silentSince = nil
+            if waitedOut { waitedOut = false }
+            return
+        }
+        let since = silentSince ?? .now
+        silentSince = since
+        if !waitedOut, ContinuousClock.now - since > Self.teamWait { waitedOut = true }
+    }
+
+    /// Keeps what the session list needs of a team just read.
+    private func rememberTeam() {
+        let now = KnownTeam(team)
+        guard now != knownTeam else { return }
+        knownTeam = now
+        now.save()
     }
 
     /// What a Bot is up to (`activity`): `working`, `thinking`, `alert` (it waits for the user
@@ -590,6 +692,7 @@ final class BotModel {
                 guard let self else { return }
                 await self.app.plugins.refresh(revision: self.app.revision("plugin-manager/changed"))
                 await self.refreshState()
+                self.noteSilence()
                 if self.reachable {
                     do { try await self.followFeed() } catch {}
                 }
@@ -627,18 +730,24 @@ final class BotModel {
                 let goneRooms: Set<String> = value["rooms"].isNull ? [] : Set(rooms.map(\.id)).subtracting(roomsNow.map(\.id))
                 let goneGroupSessions: Set<String> = value["rooms"].isNull ? [] : GroupBrowsers.sessions(of: rooms).subtracting(GroupBrowsers.sessions(of: roomsNow))
                 team = value
+                rememberTeam()
                 // A deleted Bot's browser goes with it, however it was deleted.
                 for id in gone where !id.isEmpty { BrowserModel.forget(BrowserOwnership.key(bot: id)) }
                 // So do a deleted group's, and those of members' Sessions no group lists any more.
                 GroupBrowsers.forget(rooms: goneRooms, sessions: goneGroupSessions)
                 // A member's new Session in a group still carries its name: whose it is, kept.
                 GroupBrowsers.learn(in: app)
-                // Which sessions are Bot chats and which belong to groups decides where voice messages go.
+                // Which sessions are Bot chats and which belong to groups decides where voice messages
+                // go, and where the `connectors` command leaves it to DS Bot.
                 VoiceMessageSync.shared.sync()
+                ConnectorsSync.shared.sync()
             }
             if !value["activity"].isNull, activity != value["activity"].object { activity = value["activity"].object }
             if !value["work"].isNull, work != value["work"] { work = value["work"]; announceApprovals() }
-            for key in Self.liveKeys where !value[key].isNull && live[key] != value[key] { live[key] = value[key] }
+            for key in Self.liveKeys where !value[key].isNull && live[key] != value[key] {
+                live[key] = value[key]
+                if key == "connectors" { ConnectorsSync.shared.sync() }
+            }
             revision = value["revision"].double
             liveKey = value["liveKey"].string
         } catch is Unreachable {
@@ -892,6 +1001,51 @@ final class BotModel {
             app.showToast(error.localizedDescription, tone: .warning)
             return false
         }
+    }
+
+    /// The archived sessions ds-bot does not count as the team's: its own archive page's list.
+    func archivedOutsideTeam() async throws -> [String] {
+        try await call("engine-archived-list")["sessions"].array.compactMap { $0["id"].string }
+    }
+
+    /// Delete a Bot, then its chat for good. ds-bot archives the Bot's sessions (its chat and
+    /// every earlier part) and stops counting them as the team's: they are what its archive list
+    /// has after and did not before, and `SessionDeletion` removes them. One still settling from
+    /// the turn ds-bot just stopped is tried again a moment later. What is left (the plugin off,
+    /// a failure) stays archived, in 设置 → 已归档会话, where it can be deleted.
+    func deleteBot(_ bot: BotInfo) async -> Bool {
+        let before: Set<String>
+        do {
+            before = Set(try await archivedOutsideTeam())
+            try await call("delete-bot", ["id": .string(bot.id)])
+        } catch {
+            app.showToast(error.localizedDescription, tone: .warning)
+            return false
+        }
+        await refreshState()
+        var pending: [String] = []
+        var left = 0
+        var reason: String?
+        do {
+            pending = try await archivedOutsideTeam().filter { !before.contains($0) }
+            let deletion = SessionDeletion(app: app)
+            for attempt in 0..<3 where !pending.isEmpty {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
+                let outcome = try await deletion.delete(pending)
+                left += outcome.failed.count
+                reason = outcome.failed.values.first ?? reason
+                pending = pending.filter(outcome.running.contains)
+            }
+        } catch {
+            reason = error.localizedDescription
+            left += max(pending.count, 1)
+            pending = []
+        }
+        left += pending.count
+        if left > 0 {
+            app.showToast(String(localized: "\(bot.name)已删除，但还有聊天记录没删掉，可以在「设置 → 已归档会话」里删除") + (reason.map { "（\($0)）" } ?? ""), tone: .warning)
+        }
+        return true
     }
 
     /// Copy a Bot (its role, instructions, look and model). The plugin names the copy in

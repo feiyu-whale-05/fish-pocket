@@ -81,13 +81,7 @@ final class VoiceMessageSync {
 
     private func payload(_ app: AppModel) async -> [String: JSON] {
         let settings = VoiceMessageSettings.shared
-        let team = app.botTeam
-        var bots = Set<String>()
-        var groups = Set<String>()
-        for bot in team.bots { bots.insert(bot.sessionId); bots.formUnion(bot.parts) }
-        for room in team.rooms { groups.insert(room.sessionId); groups.formUnion(room.sessions) }
-        bots.remove("")
-        groups.remove("")
+        let (bots, groups) = app.botTeam.chatSessions
         let ready = await SynthesisVoice.available()
         return [
             "allowSessions": .bool(settings.allowSessions),
@@ -104,7 +98,7 @@ final class VoiceMessageSync {
 /// when it fails, the speech fails, rather than another service reading it in a voice that does
 /// not match the rest.
 enum SynthesisVoice: Equatable {
-    case volcengine(VolcCredential?, voice: String)
+    case volcengine(VolcCredential?, voice: CallVoice)
     case deepseek(DeepSeekSpeech.Voice)
 
     /// What replies are read in: the service picked in 模型设置 → 朗读 (never switched on the user's
@@ -114,7 +108,7 @@ enum SynthesisVoice: Equatable {
     @MainActor
     static func reading(for owner: VoiceOwner?) -> SynthesisVoice {
         switch VoicePreferences.shared.readingSource {
-        case .volcengine: .volcengine(VolcSpeech.shared.credential, voice: VoiceChoices.shared.callVoice(for: owner).id)
+        case .volcengine: .volcengine(VolcSpeech.shared.credential, voice: VoiceChoices.shared.callVoice(for: owner))
         case .deepseek: .deepseek(VoiceChoices.shared.readingVoice(for: owner))
         }
     }
@@ -136,7 +130,8 @@ enum SynthesisVoice: Equatable {
     /// Names the voice in the cache key, so a new voice reads old messages anew.
     var tag: String {
         switch self {
-        case .volcengine(_, let voice): "volc:\(voice)"
+        // An added voice by its resource too: the same id on another is another voice.
+        case .volcengine(_, let voice): voice.custom ? "volc:\(voice.resource):\(voice.id)" : "volc:\(voice.id)"
         case .deepseek(let voice): "deepseek:\(voice.rawValue)"
         }
     }
@@ -152,7 +147,7 @@ enum SynthesisVoice: Equatable {
                     continuation.finish(throwing: CallError.noKey)
                     return
                 }
-                let synthesizer = CallSynthesizer(credential: credential, voice: voice)
+                let synthesizer = CallSynthesizer.make(credential: credential, voice: voice)
                 let heard = FirstOnce()
                 synthesizer.onEvent = { event in
                     switch event {
@@ -276,6 +271,8 @@ final class VoiceMessagePlayer {
         } catch {
             guard !Task.isCancelled, current == id else { return }
             stop()
+            // Held back for real-name verification: the app has explained already.
+            if error as? CallError == .realNameRequired { return }
             onError?(String(localized: "语音消息播放失败：\(error.localizedDescription)"))
         }
     }

@@ -18,6 +18,8 @@ struct ToolCall: Identifiable, Hashable {
     var meta: JSON = .null
     /// `tool/ptc-dispatch*`: what a `run_code` program called, in dispatch order.
     var subCalls: [ToolCall] = []
+    /// What the native commands this call ran did, for the cards under it (`DeviceCards`).
+    var device: [DeviceOutcome] = []
     /// For `todo_write`: the list recorded before this call; nil when there was none in the loaded window.
     var previousTodos: [TodoItem]?
     /// The loaded events reach the start of the session, so no earlier list can exist.
@@ -130,6 +132,9 @@ enum TimelineItem: Identifiable, Hashable {
     case credential(seq: Int, problem: TurnFailure.CredentialProblem, reason: String?)
     /// The turn ran out of balance; `text` is how the failure reads.
     case quota(seq: Int, text: String)
+    /// Fish Pocket wants a phone number on the account before this turn can run.
+    case phoneRequired(seq: Int)
+    case realNameRequired(seq: Int)
     case questionReply(QuestionReply)
     case trigger(TurnTrigger)
     case command(CommandRun)
@@ -148,6 +153,8 @@ enum TimelineItem: Identifiable, Hashable {
         case .maxTokens(let seq): return "m\(seq)"
         case .credential(let seq, _, _): return "k\(seq)"
         case .quota(let seq, _): return "b\(seq)"
+        case .phoneRequired(let seq): return "p\(seq)"
+        case .realNameRequired(let seq): return "rn\(seq)"
         case .questionReply(let reply): return "q\(reply.seq)"
         case .trigger(let trigger): return "t\(trigger.seq)"
         case .command(let command): return "c\(command.id)"
@@ -570,6 +577,8 @@ struct ModelChoice: Hashable, Identifiable {
     var reasoningEfforts: [(id: String, name: String)]
     var defaultEffort: String?
     var id: String { "\(provider)/\(model)" }
+    /// The level a turn runs at when none is picked (`ThinkingLevel.implicit`).
+    var implicitEffort: String? { ThinkingLevel.implicit(defaultEffort: defaultEffort, ids: reasoningEfforts.map(\.id)) }
 
     static func == (lhs: ModelChoice, rhs: ModelChoice) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -626,6 +635,10 @@ struct TimelineBuilder {
     /// Older pages exist, so a `todo_write` without a recorded list has an unknown baseline.
     var historyComplete = true
     private var toolIndex: [String: (item: Int, block: Int)] = [:]
+    /// Native outcomes whose call is not in the loaded window yet, by call id.
+    private var pendingDevice: [String: [DeviceOutcome]] = [:]
+    /// The places and positions cards have shown so far, oldest first, to name a later route's ends.
+    private var namedPoints: [NamedPoint] = []
     private var currentTurn: Int?
     private var turnStartSeq: Int?
     /// Last recorded `todo/write` list.
@@ -740,6 +753,8 @@ struct TimelineBuilder {
         case "session/title":
             title = data["title"].string ?? title
             return false
+        case DeviceOutcome.record:
+            return applyDeviceOutcome(data)
         default:
             return false
         }
@@ -810,11 +825,15 @@ struct TimelineBuilder {
             changed = true
         }
         if let failure = TurnFailure(reason: data["reason"]) {
-            if let problem = failure.credentialProblem {
+            if failure.isRealNameRequired {
+                items.append(.realNameRequired(seq: seq))
+            } else if let problem = failure.credentialProblem {
                 let reason = failure.code == "AUTH" ? failure.providerMessage : ""
                 items.append(.credential(seq: seq, problem: problem, reason: reason.isEmpty ? nil : reason))
             } else if failure.isQuota {
                 items.append(.quota(seq: seq, text: failure.message))
+            } else if failure.isPhoneRequired {
+                items.append(.phoneRequired(seq: seq))
             } else {
                 items.append(.notice(seq: seq, text: failure.message, isError: true))
             }
@@ -857,6 +876,7 @@ struct TimelineBuilder {
                     call.previousTodos = lastTodos
                     call.historyComplete = historyComplete
                 }
+                if let outcomes = pendingDevice.removeValue(forKey: call.id) { call.device = outcomes }
                 blocks.append(.tool(call))
             default:
                 break
@@ -941,6 +961,23 @@ struct TimelineBuilder {
             if !info.producedPaths.contains(path) { info.producedPaths.append(path) }
             turnInfo[t] = info
         }
+        return true
+    }
+
+    /// A native command's outcome, onto the call that ran it.
+    private mutating func applyDeviceOutcome(_ data: JSON) -> Bool {
+        guard let callId = data["callId"].string, var outcome = DeviceOutcome(data) else { return false }
+        outcome = outcome.namingRouteEnds(after: namedPoints)
+        namedPoints += NamedPoint.points(in: outcome.card)
+        guard let location = toolIndex[callId],
+              case .assistant(let t, var blocks, let started, let ended) = items[location.item],
+              case .tool(var call) = blocks[location.block] else {
+            pendingDevice[callId, default: []].append(outcome)
+            return false
+        }
+        call.device.append(outcome)
+        blocks[location.block] = .tool(call)
+        items[location.item] = .assistant(turn: t, blocks: blocks, startedAt: started, endedAt: ended)
         return true
     }
 

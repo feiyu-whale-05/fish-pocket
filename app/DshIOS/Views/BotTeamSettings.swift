@@ -199,6 +199,7 @@ struct BotCapabilitiesPage: View {
                                 // DS Bot's own ones stay: it refuses to change or delete them.
                                 if item["builtin"].bool != true {
                                     Button("删除", role: .destructive) { Task { await team.run("capability-delete", ["name": item["name"]]) } }
+                                        .tint(Palette.swipeDestructive)
                                 }
                             }
                     }
@@ -385,6 +386,7 @@ struct BotSecretsPage: View {
                         }
                         .swipeActions {
                             Button("删除", role: .destructive) { Task { await team.run("secret-delete", ["name": secret["name"]]) } }
+                                .tint(Palette.swipeDestructive)
                         }
                     }
                 } footer: { Text("密钥的值只存在这台设备上，App 和模型都读不到原文。左滑可以删除。") }
@@ -494,6 +496,7 @@ struct BotMailPage: View {
                     }
                     .swipeActions {
                         Button("移除", role: .destructive) { mailCall("mail-account-remove", ["id": account["id"]]) }
+                            .tint(Palette.swipeDestructive)
                     }
                 }
                 Button { adding = true } label: { Label("添加邮箱", systemImage: "plus") }
@@ -503,6 +506,7 @@ struct BotMailPage: View {
                 ForEach(mail["allowedRecipients"].array.compactMap(\.string), id: \.self) { address in
                     Text(address).swipeActions {
                         Button("移除", role: .destructive) { mailCall("mail-rule-set", ["removeRecipient": .string(address)]) }
+                            .tint(Palette.swipeDestructive)
                     }
                 }
                 HStack {
