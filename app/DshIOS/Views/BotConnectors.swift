@@ -484,7 +484,8 @@ struct BotConnectorPage: View {
     }
 }
 
-/// A connector of the user's own: an MCP server at an HTTPS address.
+/// A connector of the user's own: an MCP server at an HTTPS address, or plain HTTP on the
+/// local network (the engine lets those through, runtime/lan-http.mjs).
 private struct CustomConnectorSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -499,7 +500,7 @@ private struct CustomConnectorSheet: View {
                 Section {
                     TextField("名字", text: $name)
                     TextField("https://…", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                }
+                } footer: { Text("局域网里的服务（比如家里电脑上的）也可以填 http:// 地址。") }
                 Section {
                     TextField("Authorization: Bearer …", text: $headers, axis: .vertical).lineLimit(2...).textInputAutocapitalization(.never).autocorrectionDisabled()
                 } header: { Text("请求头（可不填）") } footer: { Text("一行一个，写成「名字: 值」。值可以写 $DSH_SECRET_名字，引用保存的密钥。") }

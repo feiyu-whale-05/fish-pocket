@@ -9,6 +9,15 @@ struct MiniAppsPage: View {
     @State private var store = MiniAppStore.shared
     @State private var deleting: MiniApp?
     @State private var addingToHome: AddToHomeScreenSheet.Target?
+    /// An app's sessions or permissions, from its menu.
+    @State private var details: Details?
+
+    private struct Details: Identifiable {
+        enum Kind { case sessions, permissions }
+        let app: MiniApp
+        let kind: Kind
+        var id: String { "\(app.id)-\(kind)" }
+    }
     /// The page's width (the grid's columns and spacing follow from it) and the height it shows
     /// between its bars (the note goes to the foot of that).
     @State private var page: CGSize = .zero
@@ -27,9 +36,16 @@ struct MiniAppsPage: View {
                     section(String(localized: "我做的"), mine, grid)
                 }
                 if !samples.isEmpty {
-                    // They are ours to change: a later version may redo or drop one.
-                    section(String(localized: "示例"), samples, grid,
-                            note: String(localized: "可能随版本更新或下架"))
+                    // They are ours to change: a later version may redo or drop one. Set out in a few
+                    // groups, the ones built on the agent first, so a dozen icons read at a glance.
+                    VStack(alignment: .leading, spacing: 18) {
+                        heading(String(localized: "示例"),
+                                note: String(localized: "可能随版本更新或下架。你也可以让 Agent 创建自己的 Mini Apps。"), grid)
+                        ForEach(MiniAppExamples.Kind.allCases, id: \.self) { kind in
+                            let apps = samples.filter { MiniAppExamples.kind(of: $0.id) == kind }
+                            if !apps.isEmpty { group(kind.title, apps, grid) }
+                        }
+                    }
                 }
                 if store.loaded && store.apps.isEmpty {
                     empty
@@ -69,13 +85,33 @@ struct MiniAppsPage: View {
         .onAppear { store.refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { store.refresh() } }
         .sheet(item: $addingToHome) { AddToHomeScreenSheet(target: $0) }
+        .sheet(item: $details) { details in
+            NavigationStack {
+                Group {
+                    switch details.kind {
+                    case .sessions:
+                        MiniAppSessionsView(app: details.app) { next in
+                            self.details = nil
+                            next()
+                        }
+                    case .permissions:
+                        MiniAppPermissionsView(app: details.app)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { self.details = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭")
+                    }
+                }
+            }
+        }
         .confirmationDialog("删除「\(deleting?.name ?? "")」？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("删除 Mini App", role: .destructive) {
                 guard let app = deleting else { return }
                 Task { await store.delete(app) }
             }
         } message: {
-            Text("Mini App 的文件和它保存的数据都会删除，无法恢复。")
+            Text("Mini App 的文件和它保存的数据都会删除，无法恢复。它开过的会话会归档。")
         }
     }
 
@@ -84,30 +120,49 @@ struct MiniAppsPage: View {
         String(localized: "tab.apps", defaultValue: "Mini Apps", comment: "Tab and page title: the small tools and games the user had the agent make")
     }
 
-    private func section(_ title: String, _ apps: [MiniApp], _ grid: IconGrid, note: String? = nil) -> some View {
+    private func section(_ title: String, _ apps: [MiniApp], _ grid: IconGrid) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            // On the first icon's edge, as everything on the page is.
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.secondary)
-                if let note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, grid.gap)
-            LazyVGrid(columns: grid.columns, alignment: .leading, spacing: 22) {
-                ForEach(apps) { app in
-                    Button { open(app) } label: { tile(app, grid) }
-                        .buttonStyle(.plain)
-                        .contextMenu { menu(app) }
-                }
-            }
-            .padding(.horizontal, grid.gap / 2)
+            heading(title, grid)
+            icons(apps, grid)
         }
+    }
+
+    /// A section's title, with a line under it; on the first icon's edge, as everything on the page is.
+    private func heading(_ title: String, note: String? = nil, _ grid: IconGrid) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.secondary)
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, grid.gap)
+    }
+
+    /// One of 示例's groups: its name smaller, in ink, over its icons.
+    private func group(_ title: String, _ apps: [MiniApp], _ grid: IconGrid) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, grid.gap)
+            icons(apps, grid)
+        }
+    }
+
+    private func icons(_ apps: [MiniApp], _ grid: IconGrid) -> some View {
+        LazyVGrid(columns: grid.columns, alignment: .leading, spacing: 22) {
+            ForEach(apps) { app in
+                Button { open(app) } label: { tile(app, grid) }
+                    .buttonStyle(.plain)
+                    .contextMenu { menu(app) }
+            }
+        }
+        .padding(.horizontal, grid.gap / 2)
     }
 
     private func tile(_ app: MiniApp, _ grid: IconGrid) -> some View {
@@ -136,7 +191,10 @@ struct MiniAppsPage: View {
     private func menu(_ app: MiniApp) -> some View {
         Button("打开", systemImage: "arrow.up.forward.app") { open(app) }
         Button("让 Agent 修改", systemImage: "wand.and.stars") { ask(MiniAppPresenter.editDraft(app)) }
+        Button("miniapp.sessions", systemImage: "bubble.left.and.bubble.right") { details = Details(app: app, kind: .sessions) }
+        Button("miniapp.permissions", systemImage: "hand.raised") { details = Details(app: app, kind: .permissions) }
         Button("添加到主屏幕", systemImage: "plus.square.on.square") { addingToHome = .miniApp(app) }
+        MiniAppPinButton(app: app)
         Divider()
         Button("删除", systemImage: "trash", role: .destructive) { deleting = app }
     }

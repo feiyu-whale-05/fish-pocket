@@ -16,7 +16,11 @@ struct Workspace: Identifiable, Hashable {
     }
 
     /// The first-use workspace keeps its fixed directory name as title; show it in the reader's language.
-    var displayTitle: String { title == "default-workspace" ? String(localized: "默认工作区") : title }
+    /// The one Mini Apps' conversations go to (`MiniAppAgent`) is named for them.
+    var displayTitle: String {
+        if path == MiniAppStore.enginePath { return String(localized: "Mini Apps") }
+        return title == "default-workspace" ? String(localized: "默认工作区") : title
+    }
 }
 
 struct SessionSummary: Identifiable, Hashable {
@@ -120,7 +124,10 @@ final class AppModel {
     /// between visits as remote ones are. A new engine generation starts with none.
     @ObservationIgnored private(set) lazy var localSessions = SessionKeeper<SessionModel>()
 
-    private(set) var workspaces: [Workspace] = []
+    /// Every workspace the engine has, the one Mini Apps' conversations go to (`MiniAppAgent`)
+    /// included: those are listed like any other, and also in each app's ··· menu.
+    private(set) var allWorkspaces: [Workspace] = []
+    var workspaces: [Workspace] { allWorkspaces }
     private(set) var pinned: [String] = []
     private(set) var archived: Set<String> = []
     private(set) var sessions: [String: SessionSummary] = [:]
@@ -249,6 +256,16 @@ final class AppModel {
         VolcSpeech.shared.onRuntimeKeyRefused = { [weak self] in
             Task { await self?.fishPocket.repairRuntimeKey() }
         }
+        // The mainland edition: speech on the user's own key waits for real-name verification.
+        VolcSpeech.shared.realNameVerified = { [weak self] in await self?.fishPocket.realNameVerified() ?? false }
+        VolcSpeech.shared.onRealNameRequired = { [weak self] in
+            guard let self else { return }
+            presentRealNameAlert(
+                signedIn: fishPocket.signedIn,
+                signIn: { [weak self] in self?.requestCredentials(.fishPocket) },
+                bind: { [weak self] in self?.fishPocket.phonePrompt = true }
+            )
+        }
         fishPocket.onRuntimeKeyChange = { [weak self] in
             guard let self else { return }
             Task { await FishPocketImageGen.sync(in: self.settings) }
@@ -276,8 +293,11 @@ final class AppModel {
                 await FishPocketImageGen.sync(in: settings)
             }
             botTeam.start()
+            MiniAppAgent.shared.attach(self)
             followChatApps()
+            followMiniAppBackground()
             VoiceMessageSync.shared.attach(self)
+            ConnectorsSync.shared.attach(self)
             // Off screen the list keeps following the engine's events; the keeper only needs to
             // hear what is running now and then.
             BackgroundKeeper.shared.attach { [weak self] in self?.reportRunning() }
@@ -299,7 +319,7 @@ final class AppModel {
         if let workspace {
             members = workspace.sessionIds.compactMap { listed[$0] }
         } else {
-            let grouped = Set(workspaces.flatMap(\.sessionIds))
+            let grouped = Set(allWorkspaces.flatMap(\.sessionIds))
             members = listed.values.filter { !grouped.contains($0.id) }
         }
         // The Bot team's sessions (its Bots' chats, the groups and their members' hidden
@@ -582,6 +602,24 @@ final class AppModel {
 
     // MARK: List changes from the engine and from this client
 
+    /// Conversations deleted for good (`SessionDeletion`): their rows go now, with their
+    /// subagents', whatever the engine says of them next, and so do their drafts.
+    func forgetDeleted(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        var gone = ids
+        while true {
+            let more = Set(sessions.values.filter { $0.isSubagent && gone.contains($0.parentId ?? "") }.map(\.id)).subtracting(gone)
+            if more.isEmpty { break }
+            gone.formUnion(more)
+        }
+        for id in gone {
+            record(.remove(id))
+            DraftStore.shared.write(nil, for: id)
+        }
+        localSessions.forget(gone)
+        syncListed()
+    }
+
     private func handleListEvent(_ event: String, _ args: [JSON]) {
         switch event {
         case "api-session/added":
@@ -724,6 +762,16 @@ final class AppModel {
         reportRunning()
     }
 
+    /// A Mini App's background script started or stopped changes what keeps the app alive.
+    private func followMiniAppBackground() {
+        withObservationTracking { _ = MiniAppBackground.shared.active } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.followMiniAppBackground()
+                self?.reportRunning()
+            }
+        }
+    }
+
     /// The work the 活动 tab lists changed: the background keeper hears it (BackgroundWork.swift).
     private func reportRunning() {
         let running = sessions.values.filter(\.running)
@@ -787,20 +835,20 @@ final class AppModel {
     private func apply(_ frame: JSON) {
         switch frame["type"].string {
         case "baseline", "replace":
-            workspaces = frame["value"]["items"].array.map(Workspace.init)
+            allWorkspaces = frame["value"]["items"].array.map(Workspace.init)
             let before = archived
             archived = Set(frame["value"]["archivedSessionIds"].array.compactMap(\.string))
             BrowserModel.releasePages(of: archived.subtracting(before))
             pinned = frame["value"]["pinnedSessionIds"].array.compactMap(\.string)
         case "upsert":
             let workspace = Workspace(frame["workspace"])
-            if let index = workspaces.firstIndex(where: { $0.id == workspace.id }) { workspaces[index] = workspace }
-            else { workspaces.append(workspace) }
+            if let index = allWorkspaces.firstIndex(where: { $0.id == workspace.id }) { allWorkspaces[index] = workspace }
+            else { allWorkspaces.append(workspace) }
         case "remove":
-            workspaces.removeAll { $0.id == frame["workspaceId"].string }
+            allWorkspaces.removeAll { $0.id == frame["workspaceId"].string }
         case "order":
             let order = frame["workspaceIds"].array.compactMap(\.string)
-            workspaces.sort { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+            allWorkspaces.sort { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
         case "archived":
             let before = archived
             archived = Set(frame["archivedSessionIds"].array.compactMap(\.string))
@@ -872,6 +920,7 @@ final class AppModel {
                     if Task.isCancelled { return }
                 }
                 eventsClientId = nil
+                if connected { LaunchTrace.log("engine connection lost") }
                 connected = false
                 approvals = [:]
                 questionRequests = [:]
@@ -889,6 +938,7 @@ final class AppModel {
         case "ready":
             let reconnect = eventsClientId == nil && generation > 0
             eventsClientId = frame["clientId"].string
+            LaunchTrace.log("engine connected\(reconnect ? " again" : "")")
             connected = true
             generation += 1
             // Read before any page asks: a conversation opened now names its model in its first frame.

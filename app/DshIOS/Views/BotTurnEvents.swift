@@ -358,9 +358,16 @@ struct BotExchangeSheet: View {
                     .disabled(loadingWhole.contains(id))
                 }
             }
+            // As tall as the message needs: held to the row's height, its paragraphs would be shared out
+            // and one cut short (`RoomMessage`).
+            .fixedSize(horizontal: false, vertical: true)
         }
         .contextMenu {
-            Button { copyToPasteboard(whole[id] ?? entry["text"].string ?? "") } label: { Label("复制", systemImage: "doc.on.doc") }
+            Button {
+                let text = whole[id] ?? entry["text"].string ?? ""
+                // A Bot's words carry the AI label; the user's own (no sender) go as written.
+                copyToPasteboard(from == nil ? text : AIMark.after(text))
+            } label: { Label("复制", systemImage: "doc.on.doc") }
         }
     }
 

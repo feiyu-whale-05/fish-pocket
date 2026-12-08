@@ -144,6 +144,13 @@ private struct SettingsList: View {
                 }
             }
 
+            // Bots, minor mode and the help lines (`Wellbeing`), in the mainland edition.
+            if Wellbeing.applies {
+                Section {
+                    NavigationLink { WellbeingPage() } label: { row("安全使用", "checkmark.shield", Wellbeing.shared.minorOn ? String(localized: "未成年人模式") : "") }
+                }
+            }
+
             Section {
                 NavigationLink { AdvancedSettingsPage() } label: { row("高级", "wrench.and.screwdriver") }
                 NavigationLink { AboutPage(engineVersion: engineVersion) } label: { row("关于", "info.circle", aboutValue) }
@@ -304,9 +311,11 @@ private struct AboutPage: View {
             Section {
                 LabeledContent("连接状态", value: app.connected ? String(localized: "已连接") : String(localized: "重新连接中"))
             }
+            if Edition.isMainland { MainlandAboutSections() }
         }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await app.fishPocket.loadAppOptions() }
     }
 
     private static var appVersion: String {
@@ -316,6 +325,59 @@ private struct AboutPage: View {
         return build.map { "\(version) (\($0))" } ?? version
     }
 
+}
+
+/// 关于 in the mainland edition: the filing details the service sends, where to report and complain,
+/// and the user agreement and privacy policy.
+private struct MainlandAboutSections: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let filings = app.fishPocket.filings {
+            Section("备案信息") {
+                ForEach(filings.items, id: \.self) { item in
+                    if let url = item.url {
+                        Link(destination: url) {
+                            LabeledContent { Text(verbatim: item.value) } label: { Text(verbatim: item.title) }
+                        }
+                        .foregroundStyle(Palette.ink)
+                    } else {
+                        LabeledContent { Text(verbatim: item.value).textSelection(.enabled) } label: { Text(verbatim: item.title) }
+                    }
+                }
+            }
+        }
+        if ContentReports.shared.available || app.fishPocket.complaints != nil {
+            Section {
+                NavigationLink("我的举报") { ReportsList() }
+                if let email = app.fishPocket.complaints?.email, let url = URL(string: "mailto:\(email)") {
+                    Link(destination: url) {
+                        LabeledContent { Text(verbatim: email) } label: { Text("投诉举报邮箱") }
+                    }
+                    .foregroundStyle(Palette.ink)
+                }
+            } header: {
+                Text("投诉举报")
+            } footer: {
+                Text("长按 AI 的回复、生成的图片或语音消息可以举报。违法和不良信息 24 小时内处理，其他投诉 3 个工作日内给出结果。")
+            }
+        }
+        Section {
+            outbound("用户服务协议", AppLinks.userAgreement)
+            outbound("隐私政策", AppLinks.privacyPolicy)
+        }
+    }
+
+    private func outbound(_ title: LocalizedStringKey, _ url: URL) -> some View {
+        Link(destination: url) {
+            LabeledContent {
+                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
+            } label: {
+                Text(title)
+            }
+        }
+        .foregroundStyle(Palette.ink)
+    }
 }
 
 /// 全部设置: every settings namespace, by topic.
@@ -362,14 +424,17 @@ private struct AllSettingsPage: View {
         var used: Set<String> = ["agent-default-model"]
         var result: [(String, [JSON])] = []
         for (title, match) in groups {
-            let items = mirror.namespaces.filter { match($0["ns"].string ?? "") && !used.contains($0["ns"].string ?? "") }
+            let items = namespaces.filter { match($0["ns"].string ?? "") && !used.contains($0["ns"].string ?? "") }
             items.forEach { used.insert($0["ns"].string ?? "") }
             if !items.isEmpty { result.append((title, items)) }
         }
-        let rest = mirror.namespaces.filter { !used.contains($0["ns"].string ?? "") }
+        let rest = namespaces.filter { !used.contains($0["ns"].string ?? "") }
         if !rest.isEmpty { result.append((String(localized: "插件"), rest)) }
         return result
     }
+
+    /// The forms shown (`Edition.showsForm`).
+    private var namespaces: [JSON] { mirror.namespaces.filter { Edition.showsForm($0["ns"].string ?? "") } }
 }
 
 /// What a settings namespace reads as: its known name, the plugin that owns it, its schema's
@@ -517,7 +582,7 @@ private struct EngineLogView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { load() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("刷新")
-                ShareLink(item: file)
+                Button { presentShareSheet([file]) } label: { Label("分享", systemImage: "square.and.arrow.up") }
             }
         }
         .onAppear { load() }
@@ -566,7 +631,7 @@ struct SupportLink: Identifiable {
 
     static var all: [SupportLink] {
         let site = AppLinks.site.host() ?? ""
-        return [
+        var links = [
             // The App Store page, from any install: rating it there is what helps most now.
             SupportLink(title: "给个评分", symbol: "star", glyph: .rate, value: "App Store",
                         detail: Text("在 App Store 打分、写评价"), url: AppLinks.appStore, rates: true),
@@ -574,14 +639,20 @@ struct SupportLink: Identifiable {
                         detail: Text(verbatim: site), url: AppLinks.site),
             SupportLink(title: "问题反馈", symbol: "exclamationmark.bubble", glyph: .feedback, value: "GitHub Issues",
                         detail: Text("在 GitHub Issues 提问题和建议"), url: AppLinks.repository.appending(path: "issues")),
-            // The site's picture is swapped in place when the 7-day code expires: always the current one.
-            SupportLink(title: "微信交流群", symbol: "bubble.left.and.bubble.right", glyph: .wechat,
-                        value: String(localized: "扫码加群"), detail: Text("扫码加群"), url: AppLinks.wechatGroupCode),
-            SupportLink(title: "Discord 社区", symbol: "person.2.circle", glyph: .discord, value: "discord.gg",
-                        detail: Text(verbatim: "discord.gg"), url: AppLinks.discord),
             SupportLink(title: "关注我们", symbol: "at", glyph: .follow, value: "imsai.cc",
                         detail: Text(verbatim: "imsai.cc"), url: URL(string: "https://imsai.cc")!),
         ]
+        // One community per edition: the WeChat group in the mainland edition, Discord in the global one.
+        if Edition.isMainland {
+            // The site's picture is swapped in place when the 7-day code expires: always the current one.
+            links.insert(SupportLink(title: "微信交流群", symbol: "bubble.left.and.bubble.right", glyph: .wechat,
+                                     value: String(localized: "扫码加群"), detail: Text("扫码加群"),
+                                     url: AppLinks.wechatGroupCode), at: 3)
+        } else {
+            links.insert(SupportLink(title: "Discord 社区", symbol: "person.2.circle", glyph: .discord, value: "discord.gg",
+                                     detail: Text(verbatim: "discord.gg"), url: AppLinks.discord), at: 3)
+        }
+        return links
     }
 
     static let footer = Text("觉得好用的话，去 App Store 给个评分 ⭐️，这是对项目最大的支持。")
@@ -611,6 +682,16 @@ struct SupportLinksSection: View {
                         Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
                     } label: {
                         Label { Text(verbatim: "实物小店") } icon: { Image(systemName: "wave.3.right.circle") }
+                    }
+                }
+            }
+            // 国际版 is a row of the 探索 tab elsewhere (see there).
+            if GlobalEditionOffer.shared.applies, let page = AppStoreApp.globalPage {
+                Link(destination: page) {
+                    LabeledContent {
+                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
+                    } label: {
+                        Label("国际版", systemImage: "globe")
                     }
                 }
             }

@@ -73,10 +73,15 @@ struct DrawerView: View {
     @State private var searching = false
     @State private var phoneControl = PhoneControlService()
     @State private var miniApps = MiniAppStore.shared
+    @State private var pin = MiniAppPin.shared
+    @State private var nowPlaying = NowPlaying.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var removingWorkspace: Workspace?
     @State private var showNewWorkspace = false
     @State private var showDeskPet = false
+    /// Archived conversations the person asked to delete for good, waiting for the confirmation.
+    @State private var deleting: DeleteRequest?
+    @State private var deleteRunning = false
 
     private static let ungrouped = ""
     private static let baseRows = 5
@@ -132,6 +137,7 @@ struct DrawerView: View {
                 deskPetRow
                 pluginsRow
                 miniAppsRow
+                if let pinned = pin.app { pinnedAppRow(pinned) }
                 phoneControlRow
                 connectorsRow
                 webRow
@@ -442,7 +448,9 @@ struct DrawerView: View {
         let count = app.runningWork.count + app.liveJobs.count + app.armedSchedules.count + app.chatAppLinks.count + app.openBrowsers.count
         return Button { Haptics.tap(); app.todoRequest = UUID() } label: {
             HStack(spacing: 12) {
-                Image("fp.todo").font(.callout).foregroundStyle(Palette.ink).frame(width: 22)
+                // Level bars while music Fish Pocket put on plays, as the tab bar's 活动 shows them.
+                Image(nowPlaying.shown && nowPlaying.playing ? "fp.todo.playing" : "fp.todo")
+                    .font(.callout).foregroundStyle(Palette.ink).frame(width: 22)
                 Text(ActivityPage.title).font(.subheadline).foregroundStyle(Palette.ink)
                 Spacer()
                 Text(count == 0 ? String(localized: "后台运行的事") : String(localized: "\(count) 项")).font(.footnote).foregroundStyle(Palette.secondary)
@@ -473,6 +481,25 @@ struct DrawerView: View {
         .padding(.bottom, 2)
         .plainRow()
         .task { miniApps.refresh() }
+    }
+
+    /// The Mini App pinned to the tab bar (`MiniAppPin`). This sidebar is an iPad's before iOS 18,
+    /// which has no tab bar: the app is a row here, under Mini Apps, and opens full screen.
+    private func pinnedAppRow(_ pinned: MiniApp) -> some View {
+        Button { Haptics.tap(); MiniAppPresenter.open(pinned.id) } label: {
+            HStack(spacing: 12) {
+                MiniAppIcon(pinned, size: 22)
+                Text(pinned.name).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 2)
+        .plainRow()
+        .contextMenu { MiniAppPinButton(app: pinned) }
     }
 
     private var deskPetRow: some View {
@@ -1075,6 +1102,64 @@ struct DrawerView: View {
         .navigationTitle("已归档会话")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)
+        .toolbar {
+            // Only this device's: a computer's conversations are its own to delete.
+            let local = archivedRows.filter { !$0.running }
+            if !local.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("全部永久删除", systemImage: "trash", role: .destructive) {
+                            deleting = DeleteRequest(ids: local.map(\.id), title: nil)
+                        }
+                    } label: {
+                        Label("更多", systemImage: "ellipsis")
+                    }
+                    .disabled(deleteRunning)
+                }
+            }
+        }
+        .alert(deleting.map(deleteTitle) ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { request in
+            Button("取消", role: .cancel) {}
+            Button("永久删除", role: .destructive) { Task { await delete(request.ids) } }
+        } message: { _ in
+            Text("删除后无法恢复。") + Text(verbatim: "\n") + SessionDeletion.warning
+        }
+    }
+
+    /// Archived conversations to delete for good; `title` names the one when there is one.
+    struct DeleteRequest {
+        let ids: [String]
+        let title: String?
+    }
+
+    private func deleteTitle(_ request: DeleteRequest) -> String {
+        if let title = request.title { return String(localized: "永久删除「\(title)」？") }
+        return String(localized: "永久删除全部 \(request.ids.count) 个已归档会话？")
+    }
+
+    /// Delete for good, then say how it went: what was left and why.
+    private func delete(_ ids: [String]) async {
+        deleteRunning = true
+        defer { deleteRunning = false }
+        Haptics.firm()
+        let deletion = SessionDeletion(app: app)
+        do {
+            let own = try await deletion.ownArchived(ids)
+            let outcome = try await deletion.delete(own)
+            let teams = ids.count - own.count
+            if let failure = outcome.failed.values.first {
+                app.showToast(failure, tone: .warning)
+            } else if !outcome.running.isEmpty {
+                app.showToast(String(localized: "\(outcome.running.count) 个会话还在运行，没有删除"), tone: .warning)
+            } else if teams > 0 {
+                app.showToast(String(localized: "\(teams) 个会话属于 Bot，没有删除"), tone: .warning)
+            } else {
+                Haptics.success()
+                app.showToast(outcome.deleted.count == 1 ? String(localized: "已永久删除") : String(localized: "已永久删除 \(outcome.deleted.count) 个会话"), tone: .success)
+            }
+        } catch {
+            app.showToast(error.localizedDescription, tone: .warning)
+        }
     }
 
     private func emptyRow(_ text: LocalizedStringKey) -> some View {
@@ -1245,6 +1330,13 @@ struct DrawerView: View {
         }
         // No full swipe: a long leftward swipe is how the drawer closes, and must not archive.
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if style == .archived, archived, !session.running {
+                Button(role: .destructive) {
+                    deleting = DeleteRequest(ids: [session.id], title: app.title(of: session.id))
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            }
             Button {
                 Haptics.tap()
                 Task { if archived { await app.unarchive(session.id) } else { await app.archive(session.id) } }
@@ -1390,6 +1482,12 @@ struct DrawerView: View {
             Task { if archived { await app.unarchive(session.id) } else { await app.archive(session.id) } }
         } label: { Label(archived ? "取消归档" : "归档会话", systemImage: archived ? "tray.and.arrow.up" : "archivebox") }
         Button { app.copySessionId(session.id) } label: { Label("复制会话 ID", systemImage: "doc.on.doc") }
+        if style == .archived, archived, !session.running {
+            Divider()
+            Button(role: .destructive) {
+                deleting = DeleteRequest(ids: [session.id], title: app.title(of: session.id))
+            } label: { Label("永久删除", systemImage: "trash") }
+        }
     }
 }
 

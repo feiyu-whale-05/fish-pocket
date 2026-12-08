@@ -320,9 +320,7 @@ struct BotCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) { content }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.grouped, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .cardShell()
     }
 }
 
@@ -547,7 +545,7 @@ struct BotChatMenu: View {
                         Label(BotAutoRead.shared.isOn(bot.sessionId) ? "停止自动朗读" : "自动朗读回复", systemImage: BotAutoRead.shared.isOn(bot.sessionId) ? "speaker.slash" : "speaker.wave.2")
                     }
                     let text = model.markdown(title: bot.name, team: team, botName: bot.name, hidden: team.hiddenTurns(of: bot))
-                    ShareLink(item: MarkdownFile(name: bot.name, text: text), preview: SharePreview(bot.name)) {
+                    Button { presentShareSheet(MarkdownFile(name: bot.name, text: text).shareItems) } label: {
                         Label("导出为 Markdown", systemImage: "arrow.down.doc")
                     }
                     Button { copyToPasteboard(text); app.showToast(String(localized: "已复制")) } label: {
@@ -557,7 +555,7 @@ struct BotChatMenu: View {
             case .room(let id):
                 if let room = team.room(id) {
                     let title = team.name(of: room)
-                    ShareLink(item: MarkdownFile(name: title, text: model.markdown(title: title, team: team, botName: nil)), preview: SharePreview(title)) {
+                    Button { presentShareSheet(MarkdownFile(name: title, text: model.markdown(title: title, team: team, botName: nil)).shareItems) } label: {
                         Label("导出为 Markdown", systemImage: "arrow.down.doc")
                     }
                     Button { copyToPasteboard(model.markdown(title: title, team: team, botName: nil)); app.showToast(String(localized: "已复制")) } label: {

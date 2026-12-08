@@ -258,8 +258,8 @@ struct VolcKeySection: View {
                 step(1, "登录火山引擎的豆包语音控制台，没有账号先注册并完成实名认证。")
                 switch purpose {
                 case .input: step(2, "开通「豆包流式语音识别模型 2.0」。")
-                case .call: step(2, "开通「豆包流式语音识别模型 2.0」和「豆包语音合成模型 2.0」。")
-                case .reading: step(2, "开通「豆包语音合成模型 2.0」。")
+                case .call: step(2, "开通「豆包流式语音识别模型 2.0」和「豆包语音合成模型 2.0」。", note: Self.synthesis3Note)
+                case .reading: step(2, "开通「豆包语音合成模型 2.0」。", note: Self.synthesis3Note)
                 }
                 step(3, "在「API Key 管理」里创建一个 Key 并复制，回到这里粘贴到上面。")
                 Link(destination: VolcSpeech.keysURL) {
@@ -366,14 +366,20 @@ struct VolcKeySection: View {
         .onChange(of: speech.resource) { status = nil }
     }
 
-    private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
+    /// The voices list has TTS 3.0 voices too; the default is a 2.0 one, so this is only for those.
+    private static let synthesis3Note: LocalizedStringKey = "要用 TTS 3.0 的声音，再开通「豆包语音合成模型 3.0」。"
+
+    private func step(_ number: Int, _ text: LocalizedStringKey, note: LocalizedStringKey? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: "\(number)")
                 .font(.footnote.weight(.semibold).monospacedDigit())
                 .foregroundStyle(Palette.onInk)
                 .frame(width: 20, height: 20)
                 .background(Palette.ink, in: Circle())
-            Text(text).font(.subheadline)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text).font(.subheadline)
+                if let note { Text(note).font(.footnote).foregroundStyle(Palette.secondary) }
+            }
         }
     }
 
