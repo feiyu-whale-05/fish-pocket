@@ -33,15 +33,28 @@
 // (five minutes after a failed read) or the runtime key changed, and before a
 // request names a model it does not know; a new listing tells the app through
 // `llm/models-updated`. A failed read keeps the models it has.
+//
+// Each chat request also says, in the `x-fish-input` header, which pieces of
+// its newest messages the user sent and in what form (input-marks.mjs). The
+// messages themselves stay as they are.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as PiAi from '@deepseek-ai/dsh-llm-pi-ai';
+import { INPUT_HEADER, InputNotes, inputMarks } from './input-marks.mjs';
+import { ownKeyGuard } from './own-keys.mjs';
 
 export const name = 'fish-pocket';
 export const inject = ['llm'];
 
 export const ROUTE = 'fish-pocket';
 export const KEY_REF = 'FISH_POCKET_RUNTIME_KEY';
+/** FISH_POCKET_EDITION of the mainland edition (the app's DSH_EDITION). */
+export const MAINLAND_EDITION = 'cn';
+/** dsh-image-gen's settings namespace. */
+const IMAGE_SETTINGS = 'image-gen';
+/** Where the hashes of runtime keys the review accepted are kept (own-keys.mjs). */
+const REVIEW_FILE = 'own-key-review.json';
 export const CLIENT_BUNDLE_HEADER = 'x-client-bundle';
 
 /** How long a listing serves before the route reads it again. */
@@ -169,14 +182,18 @@ export function modelsFromListing(body) {
 /**
  * The part of `ctx` pi-ai's `apply` may use here: the route's adapter goes to the
  * real LLM registry (through `wrap`), credentials and request hooks are read as
- * usual, and the things that belong to the `llm-pi-ai` entry are dropped.
+ * usual (the request's headers then pass through `headers`), and the things that
+ * belong to the `llm-pi-ai` entry are dropped.
  */
-function routeOnly(ctx, wrap) {
+function routeOnly(ctx, wrap, headers) {
   return {
     fiber: ctx.fiber,
     logger: ctx.logger,
     get: (service) => ctx.get(service),
-    waterfall: (...args) => ctx.waterfall(...args),
+    waterfall: (event, ...args) => {
+      const result = ctx.waterfall(event, ...args);
+      return event === 'llm-pi-ai/request-headers' ? headers(result) : result;
+    },
     inject() {},
     on: () => () => {},
     llm: {
@@ -256,6 +273,27 @@ export function apply(ctx) {
     }
   })().finally(() => { reading = undefined; });
 
+  // What the user sent, as their messages reach an agent; and the marks of the
+  // request being made, for its headers (pi-ai prepares them inside the stream).
+  const notes = new InputNotes();
+  ctx.on('agent/inbox/inserted', ({ message }) => notes.note(message));
+  const marking = new AsyncLocalStorage();
+  const marksOf = (options) => {
+    try {
+      const compat = models.find((entry) => entry.id === options?.model)?.compat ?? DEEPSEEK_COMPAT;
+      return JSON.stringify(inputMarks(options?.messages ?? [], notes, compat));
+    } catch (error) {
+      ctx.logger.warn(`fish-pocket: could not mark the request (${error?.message ?? error})`);
+      return undefined;
+    }
+  };
+  const marked = (options, stream) => withStore(marking, marksOf(options), stream);
+  const headers = (result) => {
+    const marks = marking.getStore();
+    if (marks !== undefined) result.set(INPUT_HEADER, marks);
+    return result;
+  };
+
   const wrap = (adapter) => new Proxy(adapter, {
     get(target, property) {
       if (property === 'listModels') {
@@ -271,13 +309,49 @@ export function apply(ctx) {
           if (!models.some((entry) => entry.id === model) && Date.now() - readAt >= LISTING_UNKNOWN_MODEL_MS) {
             await readListing(true);
           }
-          return target.prepareCall(provider, model, ...rest);
+          const prepared = await target.prepareCall(provider, model, ...rest);
+          return { ...prepared, stream: (options) => marked(options, prepared.stream(options)) };
         };
       }
+      if (property === 'stream') return (options) => marked(options, target.stream(options));
       const value = Reflect.get(target, property, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
 
-  PiAi.apply(routeOnly(ctx, wrap), { providers: { get: () => providers } });
+  PiAi.apply(routeOnly(ctx, wrap, headers), { providers: { get: () => providers } });
+
+  // The mainland edition's own-key lines need a signed-in account and go through
+  // the service's review first (own-keys.mjs). Builds without the service have
+  // no account to sign in with, and other editions are not held to it.
+  if (process.env.FISH_POCKET_EDITION === MAINLAND_EDITION && origin) {
+    const guard = ownKeyGuard({
+      origin,
+      bundle,
+      notes,
+      keyOf: async () => (await ctx.get('credentials')?.resolve(KEY_REF))?.value,
+      attachments: { readImageRequest: (...args) => ctx.get('attachments').readImageRequest(...args) },
+      imageSettings: () => ctx.get('settings')?.describe({ redactSecrets: true }).find((entry) => entry.ns === IMAGE_SETTINGS)?.value,
+      keptFile: process.env.DSH_IOS_DATA ? path.join(process.env.DSH_IOS_DATA, REVIEW_FILE) : undefined,
+      logger: ctx.logger,
+    });
+    ctx.on('llm/stream', (options, next) => guard.stream(options, next));
+    ctx.on('tools/execute', (exec, next) => guard.tool(exec, next));
+  }
+}
+
+/** `stream`, each step of it run with `store` in `storage` (nothing when there is none). */
+function withStore(storage, store, stream) {
+  if (store === undefined) return stream;
+  return {
+    [Symbol.asyncIterator]() {
+      const iterator = storage.run(store, () => stream[Symbol.asyncIterator]());
+      return {
+        next: (...args) => storage.run(store, () => iterator.next(...args)),
+        return: (value) => storage.run(store, () => (iterator.return ? iterator.return(value) : Promise.resolve({ done: true, value }))),
+        throw: (error) => storage.run(store, () => (iterator.throw ? iterator.throw(error) : Promise.reject(error))),
+        [Symbol.asyncIterator]() { return this; },
+      };
+    },
+  };
 }

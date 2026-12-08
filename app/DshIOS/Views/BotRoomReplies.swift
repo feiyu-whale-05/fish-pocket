@@ -228,23 +228,30 @@ struct RoomMessage: View {
                 }
                 if let reactionKey { BotReactionChip(key: reactionKey) }
             }
+            // The column is as tall as its messages need. The row places it at the row's own height, and
+            // a stack held to a height shares it out from its least flexible part up, each an even share
+            // of what is left: a message of two short paragraphs (little to give, but taller than its
+            // share) came out as one line and an ellipsis, a line left blank under it (iPhone Duo's outer
+            // screen), while the longer messages after it did not use theirs.
+            .fixedSize(horizontal: false, vertical: true)
         }
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contextMenu {
             if let reactionKey { BotReactionMenu(key: reactionKey) }
-            Button { copyToPasteboard(text) } label: { Label("复制", systemImage: "doc.on.doc") }
-            Button { actions.present(.text(text)) } label: { Label("选择文本", systemImage: "selection.pin.in.out") }
+            Button { copyToPasteboard(AIMark.after(text)) } label: { Label("复制", systemImage: "doc.on.doc") }
+            Button { actions.present(.text(text, markdown: true)) } label: { Label("选择文本", systemImage: "selection.pin.in.out") }
             if let quote = actions.quote {
                 Button { quote(text) } label: { Label("引用", systemImage: "quote.opening") }
             }
-            ShareLink(item: text) { Label("分享", systemImage: "square.and.arrow.up") }
-            ShareLink(item: MarkdownFile(name: name, text: text), preview: SharePreview(name)) { Label("存为 Markdown 文件", systemImage: "arrow.down.doc") }
+            Button { presentShareSheet([AIMark.after(text)]) } label: { Label("分享", systemImage: "square.and.arrow.up") }
+            Button { presentShareSheet(MarkdownFile(name: name, text: AIMark.after(text)).shareItems) } label: { Label("存为 Markdown 文件", systemImage: "arrow.down.doc") }
             Button { ReadAloud.shared.toggle(text, owner: bot.map { .bot($0.id) }) } label: {
                 ReadAloud.shared.speaking ? Label("停止朗读", systemImage: "speaker.slash") : Label("朗读", systemImage: "speaker.wave.2")
             }
             if let bot {
                 Button { app.botTeam.openRequest = BotOpenRequest(route: .bot(bot.id), push: true) } label: { Label("打开\(bot.name)的私聊", systemImage: "bubble.left") }
             }
+            ContentReportButton { ContentReports.Subject(kind: .group, text: text) }
         }
     }
 }

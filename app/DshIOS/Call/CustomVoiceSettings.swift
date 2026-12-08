@@ -28,7 +28,7 @@ struct CustomVoiceSection: View {
                             Label("删除", systemImage: "trash")
                         }
                         // Left to the ink accent it is white on near white in dark mode.
-                        .tint(Palette.removed)
+                        .tint(Palette.swipeDestructive)
                         Button {
                             name = item.name
                             renaming = item
@@ -81,6 +81,8 @@ struct CustomVoiceEditorPage: View {
     /// The voice last heard; saving needs it to be the one filled in now.
     @State private var heard: CallVoice?
     @State private var problem: String?
+    /// The mainland edition saves a voice only with the word that its owner agreed to it.
+    @State private var ownerAgreed = false
 
     var body: some View {
         List {
@@ -112,6 +114,15 @@ struct CustomVoiceEditorPage: View {
             }
             .groupedRow()
 
+            if Edition.isMainland {
+                Section {
+                    Toggle("已取得声音本人的同意", isOn: $ownerAgreed)
+                } footer: {
+                    Text("复刻谁的声音，要先征得他本人同意。不要用别人的声音冒充本人，也不要用来骗人或做违法的事。")
+                }
+                .groupedRow()
+            }
+
             Section {
                 Button(action: hear) {
                     HStack(spacing: 8) {
@@ -140,7 +151,7 @@ struct CustomVoiceEditorPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("保存", action: save).disabled(!verified || duplicate)
+                Button("保存", action: save).disabled(!verified || duplicate || !agreed)
             }
         }
         // Another id or resource has not been heard yet.
@@ -169,6 +180,8 @@ struct CustomVoiceEditorPage: View {
         return heard.id == draft.id && heard.resource == draft.resource
     }
 
+    private var agreed: Bool { ownerAgreed || !Edition.isMainland }
+
     private var playing: Bool { draft.map { preview.playing == $0.id } ?? false }
     private var loading: Bool { draft.map { preview.loading == $0.id } ?? false }
 
@@ -179,6 +192,8 @@ struct CustomVoiceEditorPage: View {
                 Text("这个音色已经在列表里了").foregroundStyle(.red)
             } else if let problem {
                 Text(problem).foregroundStyle(.red)
+            } else if verified, !agreed {
+                Label("试听成功，打开上面的「已取得声音本人的同意」就可以保存了", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else if verified {
                 Label("试听成功，可以保存了", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {

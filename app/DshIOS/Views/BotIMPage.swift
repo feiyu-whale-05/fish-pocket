@@ -149,6 +149,7 @@ private struct IMConnectionPage: View {
                         Text(person["name"].string ?? person["id"].string ?? "")
                             .swipeActions {
                                 Button("移除", role: .destructive) { Task { await team.run("im-unpair", ["id": .string(id), "senderId": person["id"]]) } }
+                                    .tint(Palette.swipeDestructive)
                             }
                     }
                 }
@@ -175,6 +176,7 @@ private struct IMConnectionPage: View {
                         .pickerValueTint()
                         .swipeActions {
                             Button("移除", role: .destructive) { Task { await team.run("im-chat", ["id": .string(id), "chatKey": .string(key), "remove": true]) } }
+                                .tint(Palette.swipeDestructive)
                         }
                     }
                 } header: { Text("聊过的会话") } footer: { Text("每个会话可以单独交给某个 Bot 或某个群聊。左滑移除记录。") }
@@ -269,6 +271,7 @@ private struct IMAddSheet: View {
                     }
                 }
             }
+            .steadyBar()
             .onAppear { if botId.isEmpty { botId = team.mainBot?.id ?? "" } }
         }
     }

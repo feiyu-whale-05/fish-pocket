@@ -103,10 +103,11 @@ struct VoiceMessageBubble: View {
                 Label(showsText ? "收起文字" : "转文字", systemImage: "text.bubble")
             }
             Button {
-                UIPasteboard.general.string = text
+                UIPasteboard.general.string = AIMark.after(text)
             } label: {
                 Label("复制文字", systemImage: "doc.on.doc")
             }
+            ContentReportButton { ContentReports.Subject(kind: .voice, text: text) }
         }
         .accessibilityLabel(player.played.contains(call.id) ? Text("语音消息，\(seconds) 秒") : Text("未播放的语音消息，\(seconds) 秒"))
         .accessibilityHint(Text(playing ? "轻点停止" : "轻点播放"))

@@ -391,6 +391,17 @@ final class BotModel {
     func capabilityStatus(_ name: String, of bot: BotInfo) -> JSON { live["capabilityStatuses"]?[bot.id][name] ?? .null }
     /// The connectors view: `{connectors:[Row], mail:{accounts, google, allowedRecipients, noDraftFor, pending?}}`.
     var connectors: [JSON] { live["connectors"]?["connectors"].array ?? [] }
+    /// The Sessions that are Bot chats (each with its earlier parts) and those of group chats (the
+    /// group's own and its members'): where the engine leaves things to DS Bot.
+    var chatSessions: (bots: Set<String>, groups: Set<String>) {
+        var bots = Set<String>()
+        var groups = Set<String>()
+        for bot in self.bots { bots.insert(bot.sessionId); bots.formUnion(bot.parts) }
+        for room in rooms { groups.insert(room.sessionId); groups.formUnion(room.sessions) }
+        bots.remove("")
+        groups.remove("")
+        return (bots, groups)
+    }
     var mail: JSON { live["connectors"]?["mail"] ?? .null }
     func connector(_ id: String) -> JSON? { connectors.first { $0["id"].string == id } }
     /// `{name, purpose, scope:'all'|[botId], requestedBy, createdAt, updatedAt}`; values never leave the engine.
@@ -403,7 +414,10 @@ final class BotModel {
     /// The connectors view comes back from every connector call; it is live data, so it is kept at once.
     func applyConnectors(_ value: JSON) {
         if value["connectors"].array.isEmpty && value["mail"].isNull { return }
-        if live["connectors"] != value { live["connectors"] = value }
+        if live["connectors"] != value {
+            live["connectors"] = value
+            ConnectorsSync.shared.sync()
+        }
     }
 
     /// The plugin's colour names (`colors`).
@@ -723,12 +737,17 @@ final class BotModel {
                 GroupBrowsers.forget(rooms: goneRooms, sessions: goneGroupSessions)
                 // A member's new Session in a group still carries its name: whose it is, kept.
                 GroupBrowsers.learn(in: app)
-                // Which sessions are Bot chats and which belong to groups decides where voice messages go.
+                // Which sessions are Bot chats and which belong to groups decides where voice messages
+                // go, and where the `connectors` command leaves it to DS Bot.
                 VoiceMessageSync.shared.sync()
+                ConnectorsSync.shared.sync()
             }
             if !value["activity"].isNull, activity != value["activity"].object { activity = value["activity"].object }
             if !value["work"].isNull, work != value["work"] { work = value["work"]; announceApprovals() }
-            for key in Self.liveKeys where !value[key].isNull && live[key] != value[key] { live[key] = value[key] }
+            for key in Self.liveKeys where !value[key].isNull && live[key] != value[key] {
+                live[key] = value[key]
+                if key == "connectors" { ConnectorsSync.shared.sync() }
+            }
             revision = value["revision"].double
             liveKey = value["liveKey"].string
         } catch is Unreachable {
@@ -982,6 +1001,51 @@ final class BotModel {
             app.showToast(error.localizedDescription, tone: .warning)
             return false
         }
+    }
+
+    /// The archived sessions ds-bot does not count as the team's: its own archive page's list.
+    func archivedOutsideTeam() async throws -> [String] {
+        try await call("engine-archived-list")["sessions"].array.compactMap { $0["id"].string }
+    }
+
+    /// Delete a Bot, then its chat for good. ds-bot archives the Bot's sessions (its chat and
+    /// every earlier part) and stops counting them as the team's: they are what its archive list
+    /// has after and did not before, and `SessionDeletion` removes them. One still settling from
+    /// the turn ds-bot just stopped is tried again a moment later. What is left (the plugin off,
+    /// a failure) stays archived, in 设置 → 已归档会话, where it can be deleted.
+    func deleteBot(_ bot: BotInfo) async -> Bool {
+        let before: Set<String>
+        do {
+            before = Set(try await archivedOutsideTeam())
+            try await call("delete-bot", ["id": .string(bot.id)])
+        } catch {
+            app.showToast(error.localizedDescription, tone: .warning)
+            return false
+        }
+        await refreshState()
+        var pending: [String] = []
+        var left = 0
+        var reason: String?
+        do {
+            pending = try await archivedOutsideTeam().filter { !before.contains($0) }
+            let deletion = SessionDeletion(app: app)
+            for attempt in 0..<3 where !pending.isEmpty {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
+                let outcome = try await deletion.delete(pending)
+                left += outcome.failed.count
+                reason = outcome.failed.values.first ?? reason
+                pending = pending.filter(outcome.running.contains)
+            }
+        } catch {
+            reason = error.localizedDescription
+            left += max(pending.count, 1)
+            pending = []
+        }
+        left += pending.count
+        if left > 0 {
+            app.showToast(String(localized: "\(bot.name)已删除，但还有聊天记录没删掉，可以在「设置 → 已归档会话」里删除") + (reason.map { "（\($0)）" } ?? ""), tone: .warning)
+        }
+        return true
     }
 
     /// Copy a Bot (its role, instructions, look and model). The plugin names the copy in

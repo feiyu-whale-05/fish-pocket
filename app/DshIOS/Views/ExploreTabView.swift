@@ -67,6 +67,13 @@ struct ExploreTabView: View {
                     }
                     .foregroundStyle(Palette.ink)
                     row(.share, Text("分享 Fish Pocket"), .share, "海报、二维码或链接")
+                    // The mainland edition with an App Store outside mainland China: the edition for there.
+                    if GlobalEditionOffer.shared.applies, let page = AppStoreApp.globalPage {
+                        Link(destination: page) {
+                            label(Text("国际版"), .global, Text("Fish Pocket Global，能用国外模型")) { leavesArrow }
+                        }
+                        .foregroundStyle(Palette.ink)
+                    }
                     // Shown when the service says so, and in Chinese only: the goods are sold in
                     // mainland China and the page is in Chinese, so the words are not translated.
                     if app.fishPocket.shopEntry && AppLinks.shopsHere {

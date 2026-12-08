@@ -9,10 +9,10 @@ import SwiftUI
 /// conversation, always (with nothing selected a blank session opens), and where the window is
 /// narrow a drawer that slides in from the left.
 struct MainView: View {
-    /// The phone's tabs.
-    enum HomeTab: Hashable { case sessions, bot, todo, explore }
+    /// The phone's tabs. `pinned`: the Mini App pinned to the tab bar, when there is one (`MiniAppPin`).
+    enum HomeTab: Hashable { case sessions, bot, todo, explore, pinned }
 
-    enum Sheet: String, Identifiable { case settings, modelSettings, plugins, store, schedules, signIn, cordis, share, watch, capabilities, connectors, phoneControl, remote, fishPocket, deepSeekAccount, miniApps, imageGen, shortcuts, callDial, dataExport, todo; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case settings, modelSettings, plugins, store, schedules, signIn, cordis, share, watch, capabilities, connectors, phoneControl, remote, fishPocket, deepSeekAccount, miniApps, imageGen, shortcuts, callDial, dataExport, todo, wellbeing; var id: String { rawValue } }
 
     @Environment(AppModel.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -42,10 +42,19 @@ struct MainView: View {
     @State private var searchRequest = 0
     @State private var drawerOpen = false
     @State private var tab = HomeTab.sessions
+    @State private var pin = MiniAppPin.shared
+    /// 活动's tab shows level bars while music Fish Pocket put on plays (`activitySymbol`).
+    @State private var nowPlaying = NowPlaying.shared
     /// The 会话 tab's stack: the conversation on screen (`selection`) on top of the list.
     @State private var sessionsPath: [DrawerView.Route]
     /// What the page pushed there shows. Left as it is when the page goes, as it slides off.
     @State private var pushedSession: String?
+    /// The window narrowed (`settle`) with a page pushed on the 会话 or the Bot tab's stack, and that
+    /// page has not been on screen since (`NarrowedStacks`).
+    @State private var narrowed = NarrowedStacks()
+    /// The blank conversation the 会话 tab's split view opened by itself, nothing being selected
+    /// (`sessionsSplit`). Narrowed while it is still that, the list it stood in for comes back.
+    @State private var splitOpened: String?
     /// The 探索 tab's stack: the plugin store is pushed on it when something asks for it.
     @State private var explorePath: [ExploreTabView.Route] = []
     /// The 会话 tab's own split view, where it is wide: the list can make way for the workbench.
@@ -87,6 +96,7 @@ struct MainView: View {
     @State private var recovered: [RecoveryState.Action]?
     /// It was shown: no update toast on top of it this time.
     @State private var newsShown = false
+    @State private var globalEdition = false
     /// 「在电脑上新建会话」, once whatever sheet asked for it has gone.
     @State private var remoteTarget: RemoteSessionTarget?
     /// The launch has gone back to the page the app was last on (`place`); from then on the page
@@ -133,8 +143,10 @@ struct MainView: View {
     private func restorePlace() {
         guard selection == nil, let kept = UserDefaults.standard.string(forKey: Self.placeKey) else { return }
         let parts = kept.split(separator: ":", maxSplits: 1).map(String.init)
+        // An empty value (`-dsh.lastPlace ""`) is no place.
+        guard let kind = parts.first else { return }
         let id = parts.count > 1 ? parts[1] : ""
-        switch parts[0] {
+        switch kind {
         case "session":
             // A session on a computer is taken on trust while signed in: its page says so if it has gone.
             // A Bot's own session is its chat's, not a conversation to put back.
@@ -207,7 +219,8 @@ struct MainView: View {
 
     /// Announcements are made once, so never under a sheet.
     private var canAnnounce: Bool {
-        scenePhase == .active && onboarding == nil && sheet == nil && whatsNew == nil
+        scenePhase == .active && onboarding == nil && sheet == nil && whatsNew == nil && !globalEdition
+            && !app.fishPocket.phonePrompt
     }
 
     /// The width's own layout, with the way into the plugin store.
@@ -251,6 +264,8 @@ struct MainView: View {
             botOpen = true
             if usesTabs { tab = .bot }
             let pages = request.route.map { route in request.push && botPath.last != route ? botPath + [route] : [route] } ?? []
+            // Asked for: the list, if that is what it is, stays.
+            narrowed.bots = false
             // Before iOS 18 the stack in the split view's detail does not follow a path changed in
             // here, while the views are being updated: the page on screen stays as it is (a chat
             // shared to with the Bot list open never showed, and the next row tapped was pushed
@@ -325,8 +340,13 @@ struct MainView: View {
             if usesTabs, open { tab = .bot }
         }
         // Back to the list on the 会话 tab: no conversation on screen any more.
-        .onChange(of: sessionsPath) { _, path in
+        .onChange(of: sessionsPath) { old, path in
             guard usesTabs, path.isEmpty, selection != nil else { return }
+            // Not the person: the stack made for the narrower window let its page go before it showed.
+            if narrowed.sessions, !sessionsSideBySide {
+                sessionsPath = old
+                return
+            }
             navigationMark += 1
             selection = nil
         }
@@ -338,11 +358,22 @@ struct MainView: View {
     private var shell: some View {
         layout
         .inkTint()
+        // A pinned Mini App opened from elsewhere: its tab, not a second copy full screen.
+        .onAppear { pin.hosted = usesTabs }
+        .onChange(of: pin.focus) { if usesTabs { tab = .pinned } }
+        // Unpinned from its own tab: 探索, where Mini Apps are.
+        .onChange(of: pin.app == nil) { _, gone in if gone, tab == .pinned { tab = .explore } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
             windowWidth = $0
             windowResized = .now
         }
         .focusedSceneValue(\.windowCommands, windowCommands)
+        // As the 会话 tab's (`sessionsPath`): the chat the Bot tab had open stays.
+        .onChange(of: botPath) { old, path in
+            if narrowed.bots, path.isEmpty, !old.isEmpty, usesTabs, !sessionsSideBySide {
+                botPath = old
+            }
+        }
         .task(id: app.workspaces.map(\.id)) { launched() }
         .onChange(of: place) { _, place in
             if placeRestored, let place { UserDefaults.standard.set(place, forKey: Self.placeKey) }
@@ -367,7 +398,10 @@ struct MainView: View {
             app.shortcutsRequest = nil
             sheet = .shortcuts
         }
-        .task(id: canAnnounce) {
+        // The App Store's country, for the 国际版 row, even on a launch that announces something else.
+        .task { await GlobalEditionOffer.shared.refresh() }
+        // Again once the account is read: whether it is asked for a phone number comes with it.
+        .task(id: [canAnnounce, app.fishPocket.phoneRequired]) {
             guard canAnnounce else { return }
             if let actions = NodeEngine.shared.takeRecoveryReport() {
                 recovered = actions
@@ -376,6 +410,17 @@ struct MainView: View {
             if let release = WhatsNew.take() {
                 newsShown = true
                 whatsNew = release
+                return
+            }
+            // Signed in from before, in a version that asks for a phone number: once per version.
+            if app.fishPocket.takePhonePrompt() {
+                app.fishPocket.phonePrompt = true
+                return
+            }
+            // The mainland edition with an App Store outside mainland China: once, Fish Pocket Global.
+            await GlobalEditionOffer.shared.refresh()
+            if GlobalEditionOffer.shared.takeAnnouncement() {
+                globalEdition = true
                 return
             }
             await UpdateChecker.shared.checkIfDue()
@@ -492,6 +537,7 @@ struct MainView: View {
             // On the tab bar someone with no conversation yet has nothing to see in the list: the
             // new conversation page is where they start. Back from it is the (empty) list.
             launchConversationOwed = usesTabs && selection == nil && tab == .sessions && !hasConversations
+            LaunchTrace.log("launch place: \(selection.map { "session \($0)" } ?? (botOpen ? "bots" : "sessions list")), new conversation owed: \(launchConversationOwed)")
         }
         // Asked for again with each engine that comes up (a new `AppModel`, so new workspaces here)
         // until it is made, while the list is still where they are; quietly: the failure is the
@@ -540,6 +586,20 @@ struct MainView: View {
             storeOpen = false
             sheet = .store
         }
+        if usesTabs, size != .regular {
+            // Wide, nothing selected, the split view opened a blank conversation by itself (`splitOpened`):
+            // narrow, that is the list again, as it was (no conversation yet: as at launch, the blank one).
+            if let id = selection, id == splitOpened, app.sessions[id]?.blank != false, hasConversations {
+                sessionsPath.removeAll()
+            }
+            // The stacks made for the narrow width: from iPadOS 26, turned to portrait, the system
+            // empties their paths as it makes them, before the page pushed there shows, and the
+            // conversation or chat that was open went back to its list (iPadOS 18 and the Duo keep
+            // them). Until that page has shown, an emptied path is put back.
+            narrowed = NarrowedStacks(sessions: !sessionsPath.isEmpty, bots: !botPath.isEmpty)
+        } else {
+            narrowed = NarrowedStacks()
+        }
         // Wide again: the system put the 会话 tab's list away on the way down, before the
         // conversation was pushed over it. It comes back.
         if usesTabs, size == .regular {
@@ -571,7 +631,7 @@ struct MainView: View {
     }
 
     #if DEBUG
-    /// Screenshots and UI checks: `simctl launch … -dshOpen drawer|workbench|approval|question|timeline|settings|modelsettings|imagegen|plugins|store|schedules|signin|support|share|watch|connectors|whatsnew|capabilities|phonecontrol|shortcuts|remote|start|fishpocket|credits|topup|miniapps|miniapp|export|todo|deskpet|deskpetworkshop`.
+    /// Screenshots and UI checks: `simctl launch … -dshOpen drawer|workbench|approval|question|timeline|settings|modelsettings|imagegen|plugins|store|schedules|signin|support|share|watch|connectors|whatsnew|globaledition|capabilities|phonecontrol|shortcuts|remote|remotenew|start|fishpocket|credits|topup|miniapps|miniapp|export|todo|deskpet|deskpetworkshop`.
     /// `miniapp` opens the tool `-dshApp <id>` names.
     /// The conversation takes `workbench|filesearch|approval|question|timeline` itself; `filesearch` is the workbench's
     /// file search, with `-dshQuery <text>` to start it on a search.
@@ -590,18 +650,29 @@ struct MainView: View {
         case "connectors": sheet = .connectors
         case "imagegen": sheet = .imageGen
         case "whatsnew": whatsNew = WhatsNew.current
+        case "globaledition": globalEdition = AppStoreApp.globalPage != nil
         case "capabilities": sheet = .capabilities
         case "phonecontrol": sheet = .phoneControl
         case "shortcuts": if usesTabs { tab = .explore; explorePath = [.shortcuts] } else { sheet = .shortcuts }
         // 探索 → 桌宠, and its 从工坊添加 page (`deskpetworkshop`), on the tabs only.
         case "deskpet", "deskpetworkshop": if usesTabs { tab = .explore; explorePath = [.deskPet] }
         case "remote": sheet = .remote
+        // 「在电脑上新建会话」; without a remote sign-in its pickers are empty. Only once the conversation
+        // the app reopens has been pushed: a sheet asked for during that does not come up (iOS 17, and
+        // a slow launch on later systems).
+        case "remotenew":
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                remoteTarget = RemoteSessionTarget()
+            }
         case "start": Task { await openCredentials(.start) }
         // `credits` goes on to 积分明细 (FishPocketPage pushes it when it sees the argument).
         case "fishpocket", "credits": sheet = .fishPocket
         // 设置 → 导出 Bot; `-dshExportGo YES` exports every Bot at once.
         case "export": sheet = .dataExport
+        case "wellbeing": sheet = .wellbeing
         case "topup": app.fishPocket.quotaPrompt = true
+        case "bindphone": app.fishPocket.phonePrompt = true
         case "miniapps": openMiniApps()
         case "todo": if usesTabs { tab = .todo } else { sheet = .todo }
         case "miniapp": MiniAppPresenter.open(UserDefaults.standard.string(forKey: "dshApp") ?? "")
@@ -654,6 +725,8 @@ struct MainView: View {
         case .imageGen: SheetStack { ImageGenSettingsPage() }.settingsStyle()
         case .shortcuts: SheetStack { ShortcutsGuidePage() }
         case .dataExport: SheetStack { DataExportPage() }.environment(\.systemLists, true)
+        // 设置 → 安全使用, opened straight for checks (`-dshOpen wellbeing`).
+        case .wellbeing: SheetStack { WellbeingPage() }.settingsStyle()
         }
     }
 
@@ -698,6 +771,13 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { app.fishPocket.quotaPrompt }, set: { app.fishPocket.quotaPrompt = $0 })) {
             FishPocketTopUpSheet().sheetNotices()
         }
+        // Binding a phone number: a conversation's card (PhoneRequiredNotice), or once after an update.
+        .sheet(isPresented: Binding(get: { app.fishPocket.phonePrompt }, set: { app.fishPocket.phonePrompt = $0 })) {
+            PhoneBindingSheet().sheetNotices()
+        }
+        .sheet(isPresented: $globalEdition) {
+            if let page = AppStoreApp.globalPage { GlobalEditionSheet(page: page) }
+        }
         .alert("引擎起来了", isPresented: Binding(get: { recovered != nil }, set: { if !$0 { recovered = nil } })) {
             if recovered?.contains(where: { $0.action == "safe-mode" && !($0.disabled ?? []).isEmpty }) == true {
                 Button("去插件页") { sheet = .plugins }
@@ -705,6 +785,12 @@ struct MainView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text((recovered ?? []).map(EngineRepair.report).filter { !$0.isEmpty }.joined(separator: "\n\n"))
+        }
+        // The mainland edition: an unset default image service is Seedream, not the plugin's Google,
+        // and Seedream draws its 「AI 生成」 mark.
+        .task(id: app.settings.namespace(ImageGenModel.namespace)?["revision"].int) {
+            await Edition.settleImageDefault(app.settings)
+            await Edition.settleImageWatermark(app.settings)
         }
         .onChange(of: app.lastError) { _, error in if error != nil { Haptics.error() } }
         .alert("出错了", isPresented: Binding(get: { app.lastError != nil }, set: { if !$0 { app.lastError = nil } })) {
@@ -845,6 +931,7 @@ struct MainView: View {
                     if sessionsSideBySide {
                         withAnimation { sessionsColumns = .all }
                     } else {
+                        narrowed.sessions = false
                         sessionsPath.removeAll()
                     }
                     searchRequest += 1
@@ -1095,12 +1182,19 @@ struct MainView: View {
             Tab(value: HomeTab.todo) {
                 NavigationStack { ActivityPage(asTab: true, open: openWork) }.tabBarEdgeForNotices()
             } label: {
-                tabLabel(Text(ActivityPage.title), "fp.todo", custom: true)
+                tabLabel(Text(ActivityPage.title), activitySymbol, custom: true)
             }
             Tab(value: HomeTab.explore) {
                 ExploreTabView(path: $explorePath, onReviseDeskPet: reviseDeskPet).tabBarEdgeForNotices()
             } label: {
                 tabLabel(Text("探索"), "square.grid.2x2")
+            }
+            if let app = pin.app {
+                Tab(value: HomeTab.pinned) {
+                    pinnedApp(app)
+                } label: {
+                    tabLabel(Text(app.name), "fp.miniapp", custom: true)
+                }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -1133,13 +1227,26 @@ struct MainView: View {
                 .badge(badges.botPending)
             NavigationStack { ActivityPage(asTab: true, open: openWork) }
                 .tabBarEdgeForNotices()
-                .tabItem { tabLabel(Text(ActivityPage.title), "fp.todo", custom: true) }
+                .tabItem { tabLabel(Text(ActivityPage.title), activitySymbol, custom: true) }
                 .tag(HomeTab.todo)
             ExploreTabView(path: $explorePath, onReviseDeskPet: reviseDeskPet)
                 .tabBarEdgeForNotices()
                 .tabItem { tabLabel(Text("探索"), "square.grid.2x2") }
                 .tag(HomeTab.explore)
+            if let app = pin.app {
+                pinnedApp(app)
+                    .tabItem { tabLabel(Text(app.name), "fp.miniapp", custom: true) }
+                    .tag(HomeTab.pinned)
+            }
         }
+    }
+
+    /// The pinned Mini App's tab: the app as it runs full screen, without a close button. Made
+    /// again for another app; the same app keeps its page across tab switches.
+    private func pinnedApp(_ app: MiniApp) -> some View {
+        MiniAppScreen(app: app, close: nil)
+            .id(app.id)
+            .tabBarEdgeForNotices()
     }
 
     /// The 会话 tab where it is narrow: the list, with the conversation pushed over it.
@@ -1148,7 +1255,12 @@ struct MainView: View {
             drawer(.sessions)
                 .navigationDestination(for: DrawerView.Route.self) { route in
                     switch route {
-                    case .conversation: if let pushedSession { pushedConversation(pushedSession) }
+                    case .conversation:
+                        if let pushedSession {
+                            pushedConversation(pushedSession)
+                                // On screen: from now on its path emptied is the person going back.
+                                .onAppear { narrowed.sessions = false }
+                        }
                     }
                 }
         }
@@ -1192,7 +1304,7 @@ struct MainView: View {
         .onChange(of: sessionsColumns) { listMoved($0, $1, $sessionsList, room: settledRooms.sessions) }
         // Only while this tab is in front: a conversation archived from another one does not pull it here.
         .task(id: selection == nil && !app.workspaces.isEmpty && tab == .sessions) {
-            if selection == nil, !app.workspaces.isEmpty, tab == .sessions { newConversation(in: workspace) }
+            if selection == nil, !app.workspaces.isEmpty, tab == .sessions { newConversation(in: workspace, fillsSplit: true) }
         }
     }
 
@@ -1210,6 +1322,11 @@ struct MainView: View {
         }
         withAnimation { sessionsColumns = sessionsColumns == .detailOnly ? .all : .detailOnly }
     }
+
+    /// 活动's tab: its box with level bars in place of the check while music Fish Pocket put on is
+    /// playing, which 活动 lists under 正在播放. Not a bar of its own above the tab bar: under a chat's
+    /// input it took a row more than people wanted to give it.
+    private var activitySymbol: String { nowPlaying.shown && nowPlaying.playing ? "fp.todo.playing" : "fp.todo" }
 
     /// A tab's icon, outlined whether or not it is the one in front: left alone the system fills
     /// every icon that has a filled form, so it is told not to. On a phone the bar shows the icon
@@ -1286,6 +1403,8 @@ struct MainView: View {
         BotHomeView(openDrawer: openDrawer, open: { path.wrappedValue = [$0] })
             .navigationDestination(for: BotRoute.self) { route in
                 botPage(route)
+                    // On screen: from now on its path emptied is the person going back (`narrowed`).
+                    .onAppear { narrowed.bots = false }
                     // Set here as well: what the split view sets does not reach a pushed page. A pushed
                     // chat has a back button where the conversation has its sidebar button, so the
                     // sidebar's goes beside it. On the tab bar there is no sidebar: no button for one.
@@ -1521,14 +1640,15 @@ struct MainView: View {
 
     /// Open a blank conversation in `workspace` (the engine reuses a blank one there).
     /// `quietly`: one the app makes by itself (at launch), which a failure leaves unsaid.
-    private func newConversation(in workspace: Workspace?, agentPreset: String? = nil, draft: String? = nil, files: SharedFiles? = nil, prompt: String? = nil, focus: Bool = false, quietly: Bool = false) {
+    /// `fillsSplit`: the 会话 tab's split view has nothing selected, and makes one for its place (`splitOpened`).
+    private func newConversation(in workspace: Workspace?, agentPreset: String? = nil, draft: String? = nil, files: SharedFiles? = nil, prompt: String? = nil, focus: Bool = false, quietly: Bool = false, fillsSplit: Bool = false) {
         guard let workspace else { return }
         // One the app makes by itself never takes the place of one the person asked for.
         let mark = quietly ? navigationMark : beginNavigation()
         Task {
             app.sessionStarts += 1
             defer { app.sessionStarts -= 1 }
-            await startConversation(in: workspace, mark: mark, agentPreset: agentPreset, draft: draft, files: files, prompt: prompt, focus: focus, quietly: quietly)
+            await startConversation(in: workspace, mark: mark, agentPreset: agentPreset, draft: draft, files: files, prompt: prompt, focus: focus, quietly: quietly, fillsSplit: fillsSplit)
         }
     }
 
@@ -1540,7 +1660,7 @@ struct MainView: View {
     }
 
     /// `mark`: the navigation this conversation is for (`beginNavigation`).
-    private func startConversation(in workspace: Workspace, mark: Int, agentPreset: String? = nil, draft: String? = nil, files: SharedFiles? = nil, prompt: String? = nil, focus: Bool = false, quietly: Bool = false) async {
+    private func startConversation(in workspace: Workspace, mark: Int, agentPreset: String? = nil, draft: String? = nil, files: SharedFiles? = nil, prompt: String? = nil, focus: Bool = false, quietly: Bool = false, fillsSplit: Bool = false) async {
         do {
             // A second ask for the same workspace and preset while one is out joins it
             // (`createSession`): both get the same conversation, and the newer one shows it.
@@ -1561,6 +1681,8 @@ struct MainView: View {
             // list stays on screen, so 新对话 seemed to do nothing. A turn later it is shown.
             if #unavailable(iOS 18) { try? await Task.sleep(for: .milliseconds(30)) }
             selection = id
+            // Asked for, the same blank conversation handed back included, it is no longer the split view's own.
+            splitOpened = fillsSplit ? id : nil
             // The engine may hand back the blank conversation already selected: shown all the same.
             if usesTabs { showInTabs(id) }
         }
@@ -2043,6 +2165,15 @@ private struct DetailPath<Route: Hashable, Content: View>: View {
     }
 }
 
+/// The 会话 and Bot tabs' stacks as the window narrows (`MainView.settle`): which of them were made
+/// again with a page pushed, a conversation or a chat, that has not shown since. iPadOS 26 and later
+/// empty the path of a stack made for the narrow width before its page shows: wide, then narrow again,
+/// what was open went back to its list. Not the person, who cannot go back from a page not yet on screen.
+private struct NarrowedStacks {
+    var sessions = false
+    var bots = false
+}
+
 /// A split view's list as the workbench beside the conversation borrows its room (`WorkbenchRoom`).
 private struct LentList {
     /// Put away for the workbench, not by the user: it comes back once the workbench no longer
@@ -2243,7 +2374,7 @@ private struct HomeBadgeCounter: View {
         let team = app.botTeam
         let teamSessions = team.teamSessionIds
         let local = app.sessions.keys.filter { id in
-            app.isWaiting(id) && !app.isArchived(id) && !teamSessions.contains(id)
+            app.isWaiting(id) && !app.isArchived(id) && !teamSessions.contains(id) && !MiniAppAgent.shared.isMiniAppSession(id)
                 && (team.teamWorkspaceId == nil || app.workspace(of: id)?.id != team.teamWorkspaceId)
         }
         let remote = app.remote.signedIn ? app.remote.listed().filter { $0.deviceOnline && $0.waiting }.count : 0
