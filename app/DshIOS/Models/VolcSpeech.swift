@@ -72,6 +72,12 @@ final class VolcSpeech {
     /// The relay refused the runtime key: the account issues a new one.
     @ObservationIgnored var onRuntimeKeyRefused: (() -> Void)?
     @ObservationIgnored private var lastRepair: Date?
+    /// Whether the user is verified by real name: a Fish Pocket account with a phone number. Set by
+    /// the app model, which has the account.
+    @ObservationIgnored var realNameVerified: (@MainActor () async -> Bool)?
+    /// Speech on the user's own key was held back: the app explains, and offers signing in.
+    @ObservationIgnored var onRealNameRequired: (@MainActor () -> Void)?
+    @ObservationIgnored private var lastRealNameNotice: Date?
 
     /// What to connect with, on the route picked; nil until that route is set up.
     var credential: VolcCredential? {
@@ -132,6 +138,23 @@ final class VolcSpeech {
         if let lastRepair, Date.now.timeIntervalSince(lastRepair) < 30 { return }
         lastRepair = .now
         onRuntimeKeyRefused?()
+    }
+
+    /// Whether speech may be made with `credential` now. The mainland edition makes it on the
+    /// user's own key only once they are verified by real name, as the engine holds back chat on
+    /// their own keys (engine/plugins/fish-pocket/own-keys.mjs). Making speech is generation;
+    /// hearing it (recognition) is not, and is never held. What is spoken is a reply that was
+    /// reviewed already, so nothing more is sent anywhere. Held back, the app explains, once for
+    /// what comes together (a call's first connection and its first reply).
+    static func synthesisAllowed(_ credential: VolcCredential) async -> Bool {
+        guard case .ownKey = credential, Edition.isMainland, FishPocketAPI.available else { return true }
+        let speech = shared
+        if await speech.realNameVerified?() == true { return true }
+        if speech.lastRealNameNotice.map({ Date.now.timeIntervalSince($0) > 2 }) ?? true {
+            speech.lastRealNameNotice = .now
+            speech.onRealNameRequired?()
+        }
+        return false
     }
 
     /// The account signed in, out, or got a new runtime key.
@@ -276,6 +299,7 @@ enum VolcCredential: Sendable, Equatable {
                 return VoiceError.fishPocketSignedOut
             case 402: return VoiceError.fishPocketBalance
             case 429: return VoiceError.fishPocketBusy
+            case 451: return VoiceError.fishPocketPhone
             default: return VoiceError.fishPocketUnavailable
             }
         }
@@ -292,11 +316,11 @@ enum VolcCredential: Sendable, Equatable {
     /// A refusal that trying again will not cure.
     static func fatal(_ error: Error) -> Bool {
         switch error as? CallError {
-        case .synthesisRefused?, .synthesis3Refused?, .customVoiceRefused?, .customVoiceMismatch?, .customVoiceNeedsOwnKey?: return true
+        case .synthesisRefused?, .synthesis3Refused?, .customVoiceRefused?, .customVoiceMismatch?, .customVoiceNeedsOwnKey?, .realNameRequired?: return true
         default: break
         }
         switch error as? VoiceError {
-        case .rejected?, .noQuota?, .fishPocketSignedOut?, .fishPocketBalance?: return true
+        case .rejected?, .noQuota?, .fishPocketSignedOut?, .fishPocketBalance?, .fishPocketPhone?: return true
         default: return false
         }
     }
@@ -316,6 +340,8 @@ enum VoiceError: LocalizedError {
     /// The relay does not know this device's runtime key (signed out elsewhere, key revoked).
     case fishPocketSignedOut
     case fishPocketBalance
+    /// The account has no phone number bound, which this app asks for before speech on credits.
+    case fishPocketPhone
     case fishPocketBusy
     case fishPocketUnavailable
 
@@ -332,6 +358,7 @@ enum VoiceError: LocalizedError {
         case .timedOut: String(localized: "识别超时，请再说一次")
         case .fishPocketSignedOut: String(localized: "Fish Pocket 登录已失效，正在重新连接，请稍后再试")
         case .fishPocketBalance: String(localized: "Fish Pocket 余额不足，请到探索 → 模型设置 → Fish Pocket 账号充值（iOS 17 的 iPad 上在侧边栏）")
+        case .fishPocketPhone: String(localized: "绑定手机号后才能用 Fish Pocket 语音，请到探索 → 模型设置 → Fish Pocket 账号绑定（iOS 17 的 iPad 上在侧边栏）")
         case .fishPocketBusy: String(localized: "同时进行的语音太多，请稍后再试")
         case .fishPocketUnavailable: String(localized: "Fish Pocket 的语音服务暂时不可用，请稍后再试")
         }
