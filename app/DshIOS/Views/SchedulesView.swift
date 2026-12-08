@@ -108,6 +108,7 @@ struct SchedulesView: View {
                     }
                     .swipeActions {
                         Button(role: .destructive) { confirming = record } label: { Label("删除", systemImage: "trash") }
+                            .tint(Palette.swipeDestructive)
                     }
                     .contextMenu {
                         Button { copyToPasteboard(record["id"].string ?? "") } label: { Label("复制任务 ID", systemImage: "number") }

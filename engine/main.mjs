@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { PRELOAD } from './runtime/real-paths.mjs';
 import { placeNodeEntry } from './runtime/node-entry.mjs';
+import { removeOwnLocks } from './runtime/own-locks.mjs';
 import { disableThirdParty } from './runtime/safe-mode.mjs';
 import { stopWorker } from './runtime/worker-stop.mjs';
 import {
@@ -75,6 +76,10 @@ const backupRoot = path.join(data, 'recovery');
 let phase = 'starting';
 /** While starting: the engine is up and only third-party plugins are still loading. */
 let thirdPartyStarting = false;
+/** Starting again for start-up's own plugin changes (plugins/ios-host): the app goes back to its launch screen. */
+let relaunching = false;
+/** Starting again for plugin changes: the page the app is on says so while it waits, not that the engine was lost. */
+let pluginRestart = false;
 /** The last recovery request carried out, so the app can tell its own from an old one. */
 let lastAction;
 const log = fs.createWriteStream(path.join(data, 'engine.log'), { flags: 'a', mode: 0o600 });
@@ -102,6 +107,8 @@ for (const name of ['stdout', 'stderr']) {
     const match = !published && /dsh web: (http:\/\/\S+)/.exec(text);
     if (match) {
       published = true;
+      relaunching = false;
+      pluginRestart = false;
       fs.writeFileSync(`${urlFile}.tmp`, match[1], { mode: 0o600 });
       fs.renameSync(`${urlFile}.tmp`, urlFile);
       // The settings it came up with are the ones a failing launch can go back to.
@@ -130,6 +137,10 @@ const GIVE_UP_AFTER = 3;
 
 function start() {
   fs.rmSync(urlFile, { force: true });
+  // No engine runs now: a lock recording this process is one an engine cut off while it
+  // held it, and would keep every next one from starting (runtime/own-locks.mjs).
+  const leftover = removeOwnLocks(dirs.DSH_HOME);
+  if (leftover.length > 0) console.log(`[dsh-ios] removed locks a stopped engine left: ${leftover.map(shown).join(', ')}`);
   published = false;
   phase = 'starting';
   thirdPartyStarting = false;
@@ -142,7 +153,7 @@ function start() {
     trackUnmanagedFds: false,
   });
   engine.on('message', (message) => {
-    if (message?.type === 'dsh-ios/restart') void restart(message.reason);
+    if (message?.type === 'dsh-ios/restart') void restart(message.reason, { startup: message.startup === true, plugins: true });
     // plugins/ios-host/startup.mjs: what is left of start-up is the user's own plugins.
     if (message?.type === 'dsh-ios/plugins-starting' && phase === 'starting' && !published) {
       console.log(`[dsh-ios] engine up; waiting on third-party plugins: ${message.plugins.join(', ')}`);
@@ -167,19 +178,21 @@ function start() {
   });
 }
 
-async function restart(reason) {
+async function restart(reason, { startup = false, plugins = false } = {}) {
   if (restarting) return;
   restarting = true;
+  relaunching = startup;
+  pluginRestart = plugins;
   clearTimeout(retry);
-  console.log(`[dsh-ios] restarting engine${reason ? ` (${reason})` : ''}`);
+  console.log(`[dsh-ios] restarting engine${reason ? ` (${reason})` : ''}${startup ? ' for start-up' : ''}`);
   await stop();
   restarting = false;
   start();
 }
 
 /// Stop the worker the way a desktop dsh stops on SIGTERM, so that it writes out what it holds
-/// (runtime/worker-stop.mjs). Plugin changes restart a running engine, the first launch's among
-/// them, as ds-bot makes the main Bot. One that has not come up is only cut off: that is the
+/// (runtime/worker-stop.mjs). Plugin changes restart a running engine, as may switching on a
+/// builtin that boot.mjs could not, while ds-bot makes the main Bot. One that has not come up is only cut off: that is the
 /// launch screen's recovery, and a boot that has not started DSH would not hear it.
 async function stop() {
   if (phase === 'running') {
@@ -205,6 +218,8 @@ function publishState() {
       const state = {
         state: phase,
         thirdPartyStarting: phase === 'starting' && thirdPartyStarting,
+        relaunch: phase === 'starting' && relaunching,
+        pluginRestart: phase === 'starting' && pluginRestart,
         action: lastAction,
         checkpoint: running ? undefined : await checkpointChanges(dirs.DSH_HOME, checkpointDir).catch(() => null),
         files: running ? [] : await settingsFiles(dirs.DSH_HOME).catch(() => []),

@@ -78,7 +78,11 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
         let asModule = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "module" } == true
 
         if path.hasPrefix("/__fishapp/") { return runtime(String(path.dropFirst("/__fishapp/".count))) }
-        if path == "/" || path.isEmpty { return entry(in: folder) }
+        if path == "/" || path.isEmpty {
+            // The agent's browser opens the page on a copy of the user's data.
+            if appId == nil { MiniAppData.refreshPreview(host) }
+            return entry(in: folder, host: host)
+        }
 
         guard let file = resolve(path, in: folder) else { return .notFound }
         var isDirectory: ObjCBool = false
@@ -86,7 +90,7 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
         if isDirectory.boolValue {
             let index = file.appending(path: "index.html")
             guard let data = try? Data(contentsOf: index) else { return .notFound }
-            return .text(Self.inject(String(decoding: data, as: UTF8.self)), type: "text/html")
+            return .text(inject(String(decoding: data, as: UTF8.self), host: host), type: "text/html")
         }
         guard let data = try? Data(contentsOf: file) else { return .notFound }
         let ext = file.pathExtension.lowercased()
@@ -102,7 +106,7 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
         }
         switch ext {
         case "html", "htm":
-            return .text(Self.inject(text()), type: "text/html")
+            return .text(inject(text(), host: host), type: "text/html")
         case "jsx", "tsx", "ts", "js":
             if published != nil || file.lastPathComponent.hasSuffix(".min.js") { return .text(text(), type: "text/javascript") }
             return .text(MiniAppCompiler.shared.module(text(), file: file.lastPathComponent), type: "text/javascript")
@@ -120,9 +124,9 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
     }
 
     /// `index.html`, or a page that renders the component `App.jsx` (or .tsx…) exports.
-    private func entry(in folder: URL) -> Response {
+    private func entry(in folder: URL, host: String) -> Response {
         if let data = try? Data(contentsOf: folder.appending(path: "index.html")) {
-            return .text(Self.inject(String(decoding: data, as: UTF8.self)), type: "text/html")
+            return .text(inject(String(decoding: data, as: UTF8.self), host: host), type: "text/html")
         }
         guard let component = MiniApp.componentEntries.first(where: { FileManager.default.fileExists(atPath: folder.appending(path: $0).path) }) else {
             return .notFound
@@ -140,7 +144,7 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
         createRoot(document.getElementById('root')).render(createElement(App));
         </script></body></html>
         """
-        return .text(Self.inject(page), type: "text/html")
+        return .text(inject(page, host: host), type: "text/html")
     }
 
     private func runtime(_ name: String) -> Response {
@@ -150,9 +154,15 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
         return Response(type: "text/javascript; charset=utf-8", body: data)
     }
 
-    /// The import map and the error reporter, first thing in `<head>`: an import map must come
-    /// before any module script.
-    static func inject(_ html: String) -> String {
+    /// The import map, the error reporter and the SDK (`window.fishpocket`), first thing in
+    /// `<head>`: an import map must come before any module script, and the SDK before the app's own.
+    private func inject(_ html: String, host: String) -> String {
+        let app = MiniApp.load(MiniAppStore.root.appending(path: host, directoryHint: .isDirectory))
+        let boot = MiniAppSDK.boot(for: app, context: appId == nil ? .preview : .page).replacingOccurrences(of: "</", with: "<\\/")
+        return Self.inject(html, sdk: "<script>window.__fishpocketBoot=\(boot);\n\(MiniAppSDK.script)</script>")
+    }
+
+    static func inject(_ html: String, sdk: String = "") -> String {
         let imports = [
             "react": "/__fishapp/miniapp-react.js",
             "react-dom": "/__fishapp/miniapp-react-dom.js",
@@ -177,7 +187,7 @@ final class MiniAppServer: NSObject, WKURLSchemeHandler {
         post((e.error&&e.error.message||e.message||'Error')+at(e.error,e.filename,e.lineno))},true);
         window.addEventListener('unhandledrejection',function(e){var r=e.reason;post((r&&r.message||String(r))+at(r))});
         })();</script>
-        """
+        """ + sdk
         if let range = html.range(of: "<head[^>]*>", options: [.regularExpression, .caseInsensitive]) {
             return html.replacingCharacters(in: range, with: html[range] + head)
         }

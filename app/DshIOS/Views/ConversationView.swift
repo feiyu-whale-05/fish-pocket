@@ -54,6 +54,8 @@ struct ConversationView: View {
     /// What a timeline row opened. Up here, not on the row: a turn that closes folds its rows
     /// and would take the sheet along, and an approval arriving must be able to take over.
     @State private var detail: TimelineDetail?
+    /// The message whose text is picked from in place, if any (`InlineSelection`).
+    @State private var inlineSelection = InlineSelection()
     @State private var actionsBox = ConversationActions.Box()
     @State private var scrollBox = TimelineScroll.Box()
     @State private var workbenchCommandsBox = WorkbenchCommands.Box()
@@ -68,9 +70,14 @@ struct ConversationView: View {
     /// A status or composer sheet is up: approvals and questions present once it has gone
     /// (a second sheet can't stack on it, and one that failed to show would be lost).
     @State private var inputSheetUp = false
+    /// Where the desk pet rests and where the timeline's visible part ends: the timeline's foot
+    /// leaves the pet its room. Written by them and read by the foot alone, not by this body.
+    @State private var deskPetRoom = DeskPetRoom()
     #if DEBUG
     @State private var demoApproval: PendingApproval?
     @State private var demoQuestion: PendingQuestion?
+    /// `-dshOpen call` dials once a launch, not again each time the page comes back.
+    private static var demoCallPlaced = false
     #endif
 
     var body: some View {
@@ -110,7 +117,10 @@ struct ConversationView: View {
             switch UserDefaults.standard.string(forKey: "dshOpen") {
             case "call":
                 // A voice call on this conversation, as its button would start it (`DSH_CALL_AUDIO` feeds it).
+                guard !Self.demoCallPlaced else { break }
                 try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, !Self.demoCallPlaced else { break }
+                Self.demoCallPlaced = true
                 let botId = botTimeline.flatMap { timeline in app.botTeam.bots.first { $0.sessionId == timeline.sessionId }?.id }
                 CallCenter.shared.start(sessionId: sessionId, botId: botId, title: botId.flatMap { app.botTeam.bot($0)?.name } ?? app.title(of: sessionId), app: app)
             case "workbench": workbenchOpen = true
@@ -135,13 +145,17 @@ struct ConversationView: View {
             case "timeline":
                 try? await Task.sleep(for: .seconds(2))
                 model?.debugLoadFixture(TimelineFixture.events)
+            case "longtimeline":
+                // `-dshTurns 300 -dshPage 30 -dshSpeed 2500`: scrolls and streams by itself, timing the frames (`TimelinePerf`).
+                try? await Task.sleep(for: .seconds(2))
+                if let model { await LongTimelineRun.run(model) }
             default: break
             }
         }
-        .sheet(item: $demoApproval) { approval in
+        .cardSheet(item: $demoApproval) { approval in
             ApprovalSheet(approval: approval, call: ToolCall(id: "demo", name: "bash", arguments: ["command": .string((1...30).map { "rm -rf build/cache-\($0)" }.joined(separator: " &&\n"))], rawArguments: ""), position: (1, 3)) { _ in demoApproval = nil }
         }
-        .sheet(item: $demoQuestion) { question in
+        .cardSheet(item: $demoQuestion) { question in
             if let model { QuestionSheet(model: model, question: question) }
         }
         #endif
@@ -188,7 +202,10 @@ struct ConversationView: View {
                 TimelineRows {
                     TimelineList(model: model)
                         .modifier(LinkOpening())
-                    TimelineFoot(sessionId: sessionId, roomId: roomId, showsJobs: hasTools, jobs: jobs, browserShown: browserBeside, chips: !blank && (hasTools || roomId != nil)).id(Self.bottomId)
+                        // Picking text from a message in place is an ordinary conversation's: in a
+                        // Bot's chat or a group a message is answered whole, from its long press.
+                        .environment(\.inlineSelection, bot == nil ? inlineSelection : nil)
+                    TimelineFoot(sessionId: sessionId, roomId: roomId, showsJobs: hasTools, jobs: jobs, browserShown: browserBeside, chips: !blank && (hasTools || roomId != nil), deskPet: blank ? nil : deskPetRoom).id(Self.bottomId)
                 }
             }
             // Until the first read answers; a conversation known to be blank shows its own start.
@@ -222,8 +239,10 @@ struct ConversationView: View {
             .scrollBounceBehavior(.always)
             // A moment later, not at once: the keyboard going moves the rows, and a link under the
             // finger would lose the tap; it opens first, and the keyboard goes after.
-            .simultaneousGesture(TapGesture().onEnded {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { dismissKeyboard() }
+            // A tap off the text picked from in place lets it go.
+            .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+                inlineSelection.tapped(at: tap.location)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { if !inlineSelection.isActive { dismissKeyboard() } }
             })
             // The bottom anchor only holds for the first layout; follow the user's own message and the start of a turn.
             .background {
@@ -297,6 +316,7 @@ struct ConversationView: View {
                     suggestions(model).deskPetObstacle().padding(.bottom, 10)
                 }
                 if let accessory = bot?.accessory { accessory.deskPetObstacle().padding(.bottom, 8) }
+                if bot != nil { HelpLinesCard(sessionId: sessionId).padding(.bottom, 8) }
                 ComposerStatusBar(
                     model: model, keyboardUp: keyboardUp,
                     waiting: waitingInteraction(model).map { $0.isApproval ? String(localized: "等你允许") : String(localized: "等你回答") },
@@ -327,6 +347,10 @@ struct ConversationView: View {
             .padding(.horizontal, 12)
             .padding(.top, 6)
             .padding(.bottom, 8)
+            // The timeline's visible part ends here, for the desk pet's room at its foot.
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                if deskPetRoom.floor != top { deskPetRoom.floor = top }
+            }
             .readableWidth()
             // The starter prompts scroll past the dock's padding to the screen's edge, not into the
             // safe area beside it: the status bar's column on iPhone Duo unfolded, the notch's side
@@ -335,12 +359,15 @@ struct ConversationView: View {
         }
         .overlayPreferenceValue(DeskPetObstacles.self) { obstacles in
             if presentedInteractionId(model) == nil {
-                DeskPetLayer(model: model, obstacles: obstacles, covered: inputSheetUp)
+                DeskPetLayer(model: model, obstacles: obstacles, covered: inputSheetUp, room: deskPetRoom)
                     .id(sessionId)
             }
         }
         .modifier(DeskPetTouchTracking())
         .modifier(ComposerDrop(composer: model.composer, enabled: model.subagentReadOnly(parentAvailable: parentAvailable(model)) == nil))
+        // Closed (composer too) once minor mode's day is used up; a Bot's chat or a group also while
+        // the notice is unread or the guardian blocked the Bot, and counted as Bot time (`Wellbeing`).
+        .modifier(ConversationWellbeing(sessionId: sessionId, bot: bot != nil))
         // Under the toolbar: what is inside an inspector's main view does not reach the navigation bar.
         .modifier(WorkbenchBeside(model: model, open: $workbenchOpen, tab: $workbenchTab, regular: workbenchBeside, inspector: !workbenchInSheet && !ThisDevice.isDuo))
         // It names the window in the iPad app switcher. Not drawn while the title is the principal
@@ -383,7 +410,7 @@ struct ConversationView: View {
                                 .accessibilityLabel("返回父会话")
                         }
                     }
-                    ToolbarItem(placement: titlePlacement) { SubagentSwitcher(sessionId: sessionId) }
+                    ToolbarItem(placement: titlePlacement) { SubagentSwitcher(sessionId: sessionId).fixedSize(horizontal: titleBesideWorkbench, vertical: false) }
                 } else if blank || (!model.loaded && app.sessions[sessionId]?.blank == true) {
                     ToolbarItem(placement: .principal) { ModelPicker(model: model, context: context) }
                 } else {
@@ -397,6 +424,8 @@ struct ConversationView: View {
                             shareImage: { sharing = ShareFocus(turn: nil) },
                             chooseVoice: { headerSheet = .voice }
                         ) { headerSheet = .logExport }
+                        // Beside the workbench, as the Bot's title above: at its full length.
+                        .fixedSize(horizontal: titleBesideWorkbench, vertical: false)
                     }
                 }
             }
@@ -427,12 +456,9 @@ struct ConversationView: View {
                 Task { await app.fork(session: sessionId, atSeq: model.forkBoundary(turn: turn), from: .turn) }
             },
             quote: quoteAction(model),
+            send: quoteAction(model) == nil ? nil : { text in model.composer.send(prompt: text) },
             revealQuestion: { deferred.remove("q-\($0)") },
-            present: { item in
-                // The timeline stays usable behind an approval: what is waiting steps aside, one tap away.
-                deferred.formUnion(interactions(model).map(\.id))
-                detail = item
-            }
+            present: { present($0, model) }
         )))
         // Over the conversation on a phone, beside it where there is room.
         .sheet(isPresented: workbenchShown(!workbenchBeside)) {
@@ -485,7 +511,7 @@ struct ConversationView: View {
             if ids.isEmpty { approvalBatch = [] } else { approvalBatch.formUnion(ids) }
         }
         .task(id: app.questionRequests[sessionId]?.map(\.eventId)) { model.syncQuestionWaits() }
-        .sheet(item: interactionBinding(model)) { sheet(for: $0, model) }
+        .cardSheet(item: interactionBinding(model), isCard: \.isCard) { sheet(for: $0, model) }
         .sheet(isPresented: $showNewWorkspace) { NewWorkspaceView() }
         .sheet(isPresented: $showDeepSeekImport) { DeepSeekImportSheet(workspaceId: app.workspace(of: sessionId)?.id) }
         .sheet(item: $headerSheet) { sheet in
@@ -600,6 +626,12 @@ struct ConversationView: View {
     /// One state, shown in whichever place the width calls for.
     private func workbenchShown(_ here: Bool) -> Binding<Bool> {
         Binding(get: { here && workbenchOpen }, set: { if !$0 { workbenchOpen = false } })
+    }
+
+    /// The timeline stays usable behind an approval: what is waiting steps aside, one tap away.
+    private func present(_ item: TimelineDetail, _ model: SessionModel) {
+        deferred.formUnion(interactions(model).map(\.id))
+        detail = item
     }
 
     /// Quoting puts text in the draft (`MessageQuotes`): not offered where there is no input.
@@ -734,6 +766,7 @@ struct ConversationView: View {
             }
         }
         var isApproval: Bool { if case .approval = self { true } else { false } }
+        var isCard: Bool { if case .detail = self { false } else { true } }
     }
 
     /// Approvals before questions, oldest first, as the web composer takeover orders them.
@@ -779,8 +812,8 @@ struct ConversationView: View {
             ReasoningSheet(id: id, text: text, model: model)
         case .detail(.usage(let usage)):
             TurnUsageSheet(usage: usage)
-        case .detail(.text(let text)):
-            SelectTextSheet(text: text, quote: quoteAction(model))
+        case .detail(.text(let text, let markdown)):
+            SelectTextSheet(text: text, markdown: markdown, quote: quoteAction(model))
         }
     }
 
@@ -1001,6 +1034,8 @@ struct ConversationActions: Equatable {
         var fork: (Int) -> Void = { _ in }
         /// Quote text into the composer (`MessageQuotes`); nil where nothing can be sent (a read-only child).
         var quote: ((String) -> Void)?
+        /// Send a message as the user, as the composer does (a card's 「继续」); nil where nothing can be sent.
+        var send: ((String) -> Void)?
         /// Bring a question swiped away back up, from its tool row.
         var revealQuestion: (String) -> Void = { _ in }
         /// Open what a row holds in the conversation's sheet.
@@ -1050,7 +1085,8 @@ enum TimelineDetail: Identifiable {
     case tool(ToolCall)
     case reasoning(id: String, text: String)
     case usage(TurnUsage)
-    case text(String)
+    /// 「选择文本」: a reply's Markdown is shown laid out, a user's message as written.
+    case text(String, markdown: Bool = false)
 
     var id: String {
         switch self {
@@ -1147,9 +1183,9 @@ private struct BrowserLinkScope: ViewModifier {
     }
 }
 
-/// The foot of the timeline: room for the floating chips, so they never sit on the last row. A view
-/// of its own: whose browser a chip stands for is looked up in the session list, and read in the
-/// conversation's body every change to that list would redraw the whole page.
+/// The foot of the timeline: room for the floating chips and the desk pet, so they never sit on the
+/// last row. A view of its own: whose browser a chip stands for is looked up in the session list,
+/// and the pet moves; read in the conversation's body, either would redraw the whole page.
 private struct TimelineFoot: View {
     @Environment(AppModel.self) private var app
     let sessionId: String
@@ -1159,9 +1195,24 @@ private struct TimelineFoot: View {
     let browserShown: Bool
     /// The conversation shows chips at all.
     let chips: Bool
+    /// Nil on a new conversation's start, which has no rows to keep clear.
+    let deskPet: DeskPetRoom?
+    @AppStorage(PetDefaults.enabled) private var petEnabled = PetDefaults.initiallyEnabled
+    /// Where the rows' column runs across the window: the pet in a margin beside it needs no room.
+    @State private var column: ClosedRange<CGFloat>?
 
     var body: some View {
-        Color.clear.frame(height: chips ? max(1, ConversationActivity.room(sessionId: sessionId, roomId: roomId, showsJobs: showsJobs, jobs: jobs, browserShown: browserShown, in: app)) : 1)
+        let chipRoom = chips ? ConversationActivity.room(sessionId: sessionId, roomId: roomId, showsJobs: showsJobs, jobs: jobs, browserShown: browserShown, in: app) : 0
+        let petRoom = petEnabled ? deskPet?.depth(chips: chipRoom, column: column) ?? 0 : 0
+        // The column as `TimelineList` lays it out.
+        Color.clear
+            .frame(height: max(1, chipRoom, petRoom))
+            .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
+                let frame = proxy.frame(in: .global)
+                return frame.minX...max(frame.minX, frame.maxX)
+            } action: { column = $0 }
+            .padding(.horizontal, 20)
+            .readableWidth()
     }
 }
 
@@ -1393,7 +1444,7 @@ private struct TimelineRow: View, Equatable {
     var body: some View {
         switch item {
         case .user(_, let text, let attachments, let requestId):
-            UserBubble(text: text, attachments: attachments, model: model, via: IMPlatform.via(requestId), arrives: arrives)
+            UserBubble(text: text, attachments: attachments, model: model, via: IMPlatform.via(requestId), arrives: arrives, pickId: item.id)
         case .assistant(let turn, let blocks, let started, let ended):
             AssistantTurnView(blocks: blocks, turn: turn, inProgress: inProgress, startedAt: started, endedAt: ended, regeneratePrompt: inProgress ? nil : prompt, info: info)
         case .notice(let seq, let text, let isError):
@@ -1414,6 +1465,10 @@ private struct TimelineRow: View, Equatable {
             CredentialNotice(id: item.id, problem: problem, reason: reason, model: model)
         case .quota(_, let text):
             QuotaNotice(id: item.id, text: text, model: model)
+        case .phoneRequired:
+            PhoneRequiredNotice(id: item.id, model: model)
+        case .realNameRequired:
+            RealNameNotice(id: item.id, model: model)
         case .questionReply(let reply):
             QuestionReplyBubble(reply: reply)
         case .trigger(let trigger):
@@ -1541,8 +1596,11 @@ private struct UserBubble: View {
     var via: String?
     /// Just sent: it rises from the composer into place.
     var arrives = false
+    /// Its row in the timeline: its text can be picked from in place (`InlineSelection`).
+    var pickId: String?
     @State private var landed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.inlineSelection) private var selection
     @State private var revealed = false
     /// A long message (询问 AI writes one with an install log) folds to its first lines until asked for.
     @State private var open = false
@@ -1555,6 +1613,8 @@ private struct UserBubble: View {
     var body: some View {
         let masked = SecretMask.masked(SessionMention.plain(text))
         let more = fullHeight > foldedHeight + 1
+        let group = pickId.map { "user-\($0)" }
+        let picking = PickingState(selection: selection, group: group).active
         VStack(alignment: .trailing, spacing: 6) {
             ImageGroup(attachments: attachments.filter(\.isImage), alignment: .trailing)
             ForEach(Array(attachments.filter { !$0.isImage }.enumerated()), id: \.offset) { _, attachment in
@@ -1566,9 +1626,10 @@ private struct UserBubble: View {
                     if let masked, !revealed {
                         Text(masked).monospaced().lineLimit(open ? nil : Self.foldedLines)
                     } else {
-                        QuotedText(text: text, lineLimit: open ? nil : Self.foldedLines)
+                        QuotedText(text: text, lineLimit: open ? nil : Self.foldedLines, pick: pickId.map { .init(id: $0) })
                     }
                 }
+                .environment(\.selectionGroup, group)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !open { foldedHeight = $0 } }
                 .background(alignment: .topLeading) {
                     QuotedText(text: text)
@@ -1582,12 +1643,15 @@ private struct UserBubble: View {
                 .padding(.vertical, 12)
                 .userBubble()
                 .contextMenu {
-                    Button { copyToPasteboard(text) } label: { Label("复制", systemImage: "doc.on.doc") }
-                    // Masked text stays masked until the reader asks: this would show it whole.
-                    if masked == nil || revealed {
-                        Button { actions.present(.text(text)) } label: { Label("选择文本", systemImage: "selection.pin.in.out") }
-                        if let quote = actions.quote {
-                            Button { quote(text) } label: { Label("引用", systemImage: "quote.opening") }
+                    // Picking from it in place, the long press is the text's.
+                    if !picking {
+                        Button { copyToPasteboard(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+                        // Masked text stays masked until the reader asks: this would show it whole.
+                        if masked == nil || revealed {
+                            Button { actions.present(.text(text)) } label: { Label("选择文本", systemImage: "selection.pin.in.out") }
+                            if let quote = actions.quote {
+                                Button { quote(text) } label: { Label("引用", systemImage: "quote.opening") }
+                            }
                         }
                     }
                 }
@@ -1640,6 +1704,9 @@ struct AssistantTurnView: View {
     let endedAt: Date?
     var regeneratePrompt: String?
     var info: TurnInfo?
+    /// The message its text is picked from in place as (`InlineSelection`), where it has no turn
+    /// number (a remote conversation's); by default its turn.
+    var pickGroup: String?
     /// nil until the reader taps the line; then their choice holds for this turn.
     @State private var choice: Bool?
     @State private var landed = false
@@ -1682,6 +1749,10 @@ struct AssistantTurnView: View {
         // a tool call too, in order with what it did between, and never only inside the step line.
         // A group's own turns are left as they are: its members' replies are drawn from its rounds.
         let botWords = bot != nil && bot?.room != true && !inProgress
+        // What native commands did (`DeviceCards`): under their call while the work shows, else on
+        // their own like the pictures, or in order with a Bot's words. None in a group chat.
+        let cardsInline = !botReply && !quiet && showWork
+        let cardsApart = bot?.room != true && !cardsInline && !quiet
         if tailShown {
             VStack(alignment: .leading, spacing: 8) {
                 if botReply {
@@ -1721,7 +1792,7 @@ struct AssistantTurnView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(blocks.prefix(finalStart).enumerated()), id: \.element.id) { index, block in
                                 if bot?.hides(block) != true, !(botWords && Self.isText(block)) {
-                                    BlockView(block: block, live: isLive(index)).equatable()
+                                    BlockView(block: block, live: isLive(index), deviceCards: bot?.room != true).equatable()
                                 }
                             }
                             if let bot, bot.showsThinking, let turn, finished { BotThinkingTime(turn: turn) }
@@ -1733,6 +1804,9 @@ struct AssistantTurnView: View {
                 // Pictures the turn made are what it was for: they stay out when its work folds away.
                 if !botReply, !quiet, !showWork {
                     ForEach(madePictures, id: \.id) { call in ImageGenCard(call: call, live: false) }
+                }
+                if cardsApart, !botWords {
+                    ForEach(deviceCalls, id: \.id) { call in DeviceCards(call: call) }
                 }
                 // In a Bot's chat: what it did while working, above its words; a card it ended on, below them.
                 if bot != nil && !quiet && !botWords { BotTurnEvents(blocks: Array(blocks.prefix(finalStart))) }
@@ -1746,7 +1820,9 @@ struct AssistantTurnView: View {
                                 switch block {
                                 case .text: BlockView(block: block, live: false).equatable()
                                 case .tool(let call) where pictures.contains(call.id): ImageGenCard(call: call, live: false)
-                                case .tool: BotTurnEvents(blocks: [block])
+                                case .tool(let call):
+                                    BotTurnEvents(blocks: [block])
+                                    if cardsApart, !call.device.isEmpty { DeviceCards(call: call) }
                                 default: EmptyView()
                                 }
                             }
@@ -1785,6 +1861,17 @@ struct AssistantTurnView: View {
                 }
             }
             .modifier(TurnMenu(enabled: finished, turn: turn, info: info, fallbackText: answerText, regeneratePrompt: regeneratePrompt))
+            // A finished reply's text can be picked from in place with a double tap.
+            .environment(\.selectionGroup, finished ? pickGroup ?? turn.map { "turn-\($0)" } : nil)
+            .modifier(DeviceCardsOfTurn(calls: deviceCalls))
+        }
+    }
+
+    /// The calls of the work that ran native commands with something to show.
+    private var deviceCalls: [ToolCall] {
+        blocks.prefix(finalAnswerStart).compactMap { block in
+            if case .tool(let call) = block, !call.device.isEmpty { return call }
+            return nil
         }
     }
 
@@ -1928,18 +2015,25 @@ private struct BlockView: View, Equatable {
     let live: Bool
     /// In the closing message of a finished turn, which links file names (C-24).
     var closing = false
+    /// What native commands did shows under their call (`DeviceCards`); not in a group chat.
+    var deviceCards = true
 
     var body: some View {
         switch block {
         case .reasoning(let id, let text):
             ReasoningView(id: id, text: text, live: live)
-        case .text(_, let text):
-            MarkdownView(text: text, cached: !live, linksFiles: closing, selectable: false)
+        case .text(let id, let text):
+            MarkdownView(text: text, cached: !live, linksFiles: closing, selectable: false, pickId: id)
         case .tool(let call):
             if ImageGenCard.handles(call) {
                 VStack(alignment: .leading, spacing: 4) {
                     ToolCallView(call: call, live: live)
                     ImageGenCard(call: call, live: live)
+                }
+            } else if deviceCards, !call.device.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ToolCallView(call: call, live: live)
+                    DeviceCards(call: call).padding(.bottom, 6)
                 }
             } else {
                 ToolCallView(call: call, live: live)
@@ -1967,7 +2061,7 @@ private struct ReasoningView: View {
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contextMenu {
-            Button { copyToPasteboard(text) } label: { Label("复制", systemImage: "doc.on.doc") }
+            Button { copyToPasteboard(AIMark.after(text)) } label: { Label("复制", systemImage: "doc.on.doc") }
             // Finished reasoning only: text still streaming is not settled enough to quote.
             if !live, let quote = actions.quote {
                 Button { quote(text) } label: { Label("引用", systemImage: "quote.opening") }
@@ -2009,7 +2103,7 @@ struct ReasoningSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { copyToPasteboard(shown) } label: { Image(systemName: "doc.on.doc") }
+                    Button { copyToPasteboard(AIMark.after(shown)) } label: { Image(systemName: "doc.on.doc") }
                         .accessibilityLabel("复制")
                 }
             }

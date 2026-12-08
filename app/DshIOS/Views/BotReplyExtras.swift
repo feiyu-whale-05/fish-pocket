@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - Reactions
 
@@ -109,26 +108,26 @@ extension IMPlatform {
 
 // MARK: - Markdown
 
-/// A reply or a whole conversation as a `.md` file, for the share sheet.
-struct MarkdownFile: Transferable {
+/// A reply or a whole conversation as a `.md` file, for the share sheet (`presentShareSheet`).
+struct MarkdownFile {
     let name: String
     let text: String
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: UTType(filenameExtension: "md") ?? .plainText) { file in
-            let safe = file.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe.isEmpty ? "reply" : safe).appendingPathExtension("md")
-            try file.text.write(to: url, atomically: true, encoding: .utf8)
-            return SentTransferredFile(url)
-        }
+    /// The file, written to the temporary folder when shared; the bare text if it cannot be written.
+    var shareItems: [Any] {
+        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe.isEmpty ? "reply" : safe).appendingPathExtension("md")
+        guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else { return [text] }
+        return [url]
     }
 }
 
 extension SessionModel {
-    /// The loaded conversation as Markdown: who said what, without the work in between.
+    /// The loaded conversation as Markdown: who said what, without the work in between. Under the
+    /// title, the AI label.
     @MainActor
     func markdown(title: String, team: BotModel, botName: String?, hidden: Set<Int> = []) -> String {
-        var parts = ["# \(title)"]
+        var parts = ["# \(title)\n\n\(AIMark.words)"]
         let timeline = BotTimeline(hiddenTurns: hidden)
         for item in items where !timeline.hides(item) {
             switch item {
