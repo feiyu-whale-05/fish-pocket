@@ -64,7 +64,8 @@ struct ImageGenSettingsPage: View {
         Section {
             Picker("默认使用", selection: Binding(get: { choice }, set: { pick($0) })) {
                 if FishPocketImageGen.available { Text("Fish Pocket 账号（Seedream）").tag(Choice.fishPocket) }
-                ForEach(ImageGenProvider.allCases) { Text($0.title).tag(Choice.provider($0)) }
+                // One this edition does not list stays while it is the default: set up before, it still works.
+                ForEach(ImageGenProvider.offered(ImageGenProvider.allCases, keeping: provider)) { Text($0.title).tag(Choice.provider($0)) }
             }
             .pickerStyle(.navigationLink)
             .disabled(!writable)
@@ -86,19 +87,21 @@ struct ImageGenSettingsPage: View {
             .groupedRow()
         }
 
-        Section {
-            ForEach(ImageGenProvider.subscriptions) { item in
-                NavigationLink { ImageGenSubscriptionPage(provider: item) } label: {
-                    LabeledContent(item.listTitle) { Text(account(item)) }
+        if !ImageGenProvider.offered(ImageGenProvider.subscriptions).isEmpty {
+            Section {
+                ForEach(ImageGenProvider.offered(ImageGenProvider.subscriptions)) { item in
+                    NavigationLink { ImageGenSubscriptionPage(provider: item) } label: {
+                        LabeledContent(item.listTitle) { Text(account(item)) }
+                    }
                 }
+            } header: {
+                Text("订阅账号 · 不用 API Key")
             }
-        } header: {
-            Text("订阅账号 · 不用 API Key")
+            .groupedRow()
         }
-        .groupedRow()
 
         Section {
-            ForEach(ImageGenProvider.keyed) { item in
+            ForEach(ImageGenProvider.offered(ImageGenProvider.keyed)) { item in
                 NavigationLink {
                     ImageGenProviderPage(provider: item, channel: item == .openaiCompat ? channels.first : nil)
                 } label: {
@@ -649,7 +652,7 @@ final class ImageGenDraft {
                 case .seedream:
                     ops += [
                         .set(["seedreamOutputFormat"], .string(outputFormat)),
-                        .set(["seedreamWatermark"], .bool(watermark)),
+                        .set(["seedreamWatermark"], .bool(watermark || Edition.isMainland)),
                         .set(["seedreamBackground"], .string(background)),
                     ]
                 default: break
@@ -904,6 +907,7 @@ struct ImageGenProviderPage: View {
         .navigationTitle(draft.addedChannel ? (draft.label.trimmed.nonEmpty ?? draft.provider.title) : draft.provider.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { saveButton }
+        .steadyBar()
         .confirmationDialog("删除「\(draft.channel?.label ?? "")」？", isPresented: $confirmingRemoval, titleVisibility: .visible) {
             Button("删除渠道", role: .destructive) {
                 Task { if await draft.remove(in: mirror) { dismiss() } }
@@ -929,7 +933,7 @@ struct ImageGenProviderPage: View {
         case .google: String(localized: "请求协议")
         case .openai: String(localized: "分辨率")
         case .openaiCompat: String(localized: "图生图、分辨率、质量")
-        case .seedream: String(localized: "格式、水印、背景")
+        case .seedream: Edition.isMainland ? String(localized: "格式、背景") : String(localized: "格式、水印、背景")
         default: ""
         }
     }
@@ -1006,6 +1010,7 @@ struct ImageGenProviderOptionsPage: View {
                 }
             }
         }
+        .steadyBar()
     }
 
     private var seedream: some View {
@@ -1015,18 +1020,25 @@ struct ImageGenProviderOptionsPage: View {
                 Text("PNG（无损，带透明通道）").tag("png")
             }
             .pickerValueTint()
-            Picker("AI 生成水印", selection: $draft.watermark) {
-                Text("添加（方舟默认）").tag(true)
-                Text("不添加").tag(false)
+            // The mainland edition always draws the mark (Edition.settleImageWatermark).
+            if !Edition.isMainland {
+                Picker("AI 生成水印", selection: $draft.watermark) {
+                    Text("添加（方舟默认）").tag(true)
+                    Text("不添加").tag(false)
+                }
+                .pickerValueTint()
             }
-            .pickerValueTint()
             Picker("背景", selection: $draft.background) {
                 Text("不透明（方舟默认）").tag("opaque")
                 Text("透明").tag("transparent")
             }
             .pickerValueTint()
         } footer: {
-            Text("JPEG 会在主体边缘留下压缩色斑，抠图时成了去不掉的彩色毛边，要后期加工就选 PNG。方舟默认在右下角加「AI 生成」标识，做素材时可以关掉。透明背景只对图生图有效，并且参考图本身要带透明通道。")
+            if Edition.isMainland {
+                Text("JPEG 会在主体边缘留下压缩色斑，抠图时成了去不掉的彩色毛边，要后期加工就选 PNG。生成的图右下角都带「AI 生成」标识。透明背景只对图生图有效，并且参考图本身要带透明通道。")
+            } else {
+                Text("JPEG 会在主体边缘留下压缩色斑，抠图时成了去不掉的彩色毛边，要后期加工就选 PNG。方舟默认在右下角加「AI 生成」标识，做素材时可以关掉。透明背景只对图生图有效，并且参考图本身要带透明通道。")
+            }
         }
         .groupedRow()
     }
@@ -1201,6 +1213,7 @@ struct ImageGenComfyPage: View {
                 }
             }
         }
+        .steadyBar()
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             importWorkflow(url)
