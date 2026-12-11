@@ -23,7 +23,7 @@ struct ActivityPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 静音音频 and 仅在有未完成任务或计划时, for the top card (`KeepAliveSection` in 设置 sets them).
     @AppStorage(BackgroundKeeper.enabledKey) private var keepAlive = true
-    @AppStorage(BackgroundKeeper.onDemandKey) private var onDemand = true
+    @AppStorage(BackgroundKeeper.onDemandKey) private var onDemand = BackgroundKeeper.onDemandDefault
     @State private var stopping: JobRow?
     @State private var output: JobRow?
     @State private var catalog = ScheduleCatalog()
