@@ -29,9 +29,11 @@ struct VoiceCallSettingsPage: View {
                 VolcKeySection(purpose: .call, onReady: onReady)
                 voices
             }
+            if speech.route == .ownKey { OwnServiceFooter() }
         }
         .groupedList()
         .scrollDismissesKeyboard(.immediately)
+        .ownServiceGate(speech.route == .ownKey)
         .navigationTitle("语音通话")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: voice) { CallVoice.chosen = voice }
@@ -106,15 +108,17 @@ private struct TTS3VoiceSection: View {
 
     var body: some View {
         let voices = speech.synthesis3Enabled ? CallVoice.presets3 : CallVoice.presets3.filter { $0.id == selected }
-        if !voices.isEmpty {
+        // A section for each of Volcengine's categories, in its order.
+        let scenes = CallVoice.Scene.allCases.filter { scene in voices.contains { $0.scene == scene } }
+        ForEach(scenes, id: \.self) { scene in
             Section {
-                ForEach(voices) { item in
+                ForEach(voices.filter { $0.scene == scene }) { item in
                     CallVoiceRow(voice: item, selected: selected == item.id, purpose: purpose) { select(item) }
                 }
             } header: {
-                Text(verbatim: "TTS 3.0")
+                Text(verbatim: "TTS 3.0 · \(scene.title)")
             } footer: {
-                if speech.route == .ownKey {
+                if scene == scenes.last, speech.route == .ownKey {
                     Text("使用自己的 API Key 时，请先在火山引擎控制台开通豆包语音合成模型 3.0。")
                 }
             }

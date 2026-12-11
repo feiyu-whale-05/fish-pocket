@@ -467,6 +467,7 @@ struct ConversationView: View {
                 .presentationCornerRadius(36)
                 // A pull over the terminal is meant for its scrollback; ✕ closes the sheet.
                 .interactiveDismissDisabled(workbenchTab == .terminal)
+                .sheetNotices()
         }
         .fullScreenCover(isPresented: Binding(get: { fullBrowser != nil }, set: { if !$0 { fullBrowser = nil } })) {
             if let fullBrowser {
@@ -512,7 +513,7 @@ struct ConversationView: View {
         }
         .task(id: app.questionRequests[sessionId]?.map(\.eventId)) { model.syncQuestionWaits() }
         .cardSheet(item: interactionBinding(model), isCard: \.isCard) { sheet(for: $0, model) }
-        .sheet(isPresented: $showNewWorkspace) { NewWorkspaceView() }
+        .sheet(isPresented: $showNewWorkspace) { NewWorkspaceView().sheetNotices() }
         .sheet(isPresented: $showDeepSeekImport) { DeepSeekImportSheet(workspaceId: app.workspace(of: sessionId)?.id) }
         .sheet(item: $headerSheet) { sheet in
             Group {
@@ -1467,8 +1468,6 @@ private struct TimelineRow: View, Equatable {
             QuotaNotice(id: item.id, text: text, model: model)
         case .phoneRequired:
             PhoneRequiredNotice(id: item.id, model: model)
-        case .realNameRequired:
-            RealNameNotice(id: item.id, model: model)
         case .questionReply(let reply):
             QuestionReplyBubble(reply: reply)
         case .trigger(let trigger):
@@ -2061,7 +2060,7 @@ private struct ReasoningView: View {
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contextMenu {
-            Button { copyToPasteboard(AIMark.after(text)) } label: { Label("复制", systemImage: "doc.on.doc") }
+            Button { copyToPasteboard(text) } label: { Label("复制", systemImage: "doc.on.doc") }
             // Finished reasoning only: text still streaming is not settled enough to quote.
             if !live, let quote = actions.quote {
                 Button { quote(text) } label: { Label("引用", systemImage: "quote.opening") }
@@ -2103,7 +2102,7 @@ struct ReasoningSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { copyToPasteboard(AIMark.after(shown)) } label: { Image(systemName: "doc.on.doc") }
+                    Button { copyToPasteboard(shown) } label: { Image(systemName: "doc.on.doc") }
                         .accessibilityLabel("复制")
                 }
             }
@@ -2403,26 +2402,32 @@ private struct BarOverWorkbench: ViewModifier {
 
 /// The explicit label that the replies are AI generated (《人工智能生成合成内容标识办法》 第四条:
 /// a prompt on the interaction screen). Under the title, as its subtitle: a conversation's, and a
-/// Bot's chat's or a group's, after what that line already says (`AILabelledSubtitle`).
+/// Bot's chat's or a group's, after what that line already says (`AILabelledSubtitle`). Mainland
+/// edition only (`AIMark.applies`): nothing in the global edition.
 struct AIContentLabel: View {
     var body: some View {
-        Text("内容由 AI 生成")
-            .font(.caption2)
-            .foregroundStyle(Palette.secondary)
-            .lineLimit(1)
+        if AIMark.applies {
+            Text("内容由 AI 生成")
+                .font(.caption2)
+                .foregroundStyle(Palette.secondary)
+                .lineLimit(1)
+        }
     }
 }
 
 /// A title's second line that already says something (what a Bot is doing, a group's members),
 /// with the AI label after it. The label never gives way: what comes before it is cut first.
+/// The global edition shows only what it says.
 struct AILabelledSubtitle<Lead: View>: View {
     @ViewBuilder var lead: Lead
 
     var body: some View {
         HStack(spacing: 4) {
             lead.lineLimit(1)
-            Text(verbatim: "·").font(.caption2).foregroundStyle(Palette.secondary)
-            AIContentLabel().fixedSize()
+            if AIMark.applies {
+                Text(verbatim: "·").font(.caption2).foregroundStyle(Palette.secondary)
+                AIContentLabel().fixedSize()
+            }
         }
     }
 }

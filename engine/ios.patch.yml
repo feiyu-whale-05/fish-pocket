@@ -77,32 +77,20 @@
   config:
     imageCompressionConcurrency: 1
 
-# DS Bot is pinned to the version the app is tested with (plugins/ios-host/
-# pins.json), so its own updater is off: no update button, no DSH update offer.
-# The main Bot the plugin creates on a team's first start is named for the app
-# and has no role: the plugin's default role is English text stored as the
-# Bot's own data, so it is left for the user to write (an existing team keeps
-# what it has). Applied after the profile layer, this
-# config replaces the profile's `bot` config. Without ds-bot installed, the
-# loader only warns that `bot` is absent.
-# DS Bot's daily memory tidy (`memoryTidy`) stays on, as there: the memory pages
-# show its last batch and undo it (MemoryTidySection).
-# What DS Bot turns on by itself that stays off here:
-# - commandShield: it replaces every DSH slash command in a Bot's chat with an
-#   English refusal. The app already hides the ones a Bot must not run
-#   (BotComposer.hiddenCommands); the shield would only break /export there.
-# - telemetry (0.4): usage pings to DS Bot's collector once the user agrees in a
-#   prompt the app never shows; off like the official collectors above.
+# DS Bot's config is not set here: a patch's `config` replaces the profile's
+# whole value, so settings the user writes for `bot` (memoryReviewDelayMs,
+# checkTokens...) would never apply, and edits from a config editor would land
+# in this overlay instead of the profile. The app's defaults and the switches
+# it keeps off are applied on top of the user's config by
+# plugins/ios-host/bot-config.mjs; DS Bot waits for it before it starts.
+# Without ds-bot installed, the loader only warns that `bot` is absent.
 - id: bot
   name: ds-bot
-  config:
-    updateCheck: false
-    mainName: 大肥鱼
-    mainRole: ''
-    commandShield: false
-    telemetry: false
+  inject: [iosBotConfig]
 
 - insert:
+    - id: ios-bot-config
+      name: ./plugins/ios-host/bot-config.mjs
     - id: subprocess-ios
       name: ./plugins/subprocess-ios/index.mjs
     - id: sandbox-ios

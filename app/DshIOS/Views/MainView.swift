@@ -90,8 +90,18 @@ struct MainView: View {
     @State private var supportDialog = false
     /// 「新功能」 after an update (`WhatsNew`).
     @State private var whatsNew: WhatsNew.Release?
+    /// The service's notice, up once (`FishPocketAccount.takeNotice`).
+    @State private var appNotice: AppNotice?
     /// What the launch screen's repair did to get the engine up (NodeEngine.takeRecoveryReport).
     @State private var recovered: [RecoveryState.Action]?
+    /// Session folders that keep every session from listing, as the engine last said (`RecoveryState.misplacedSessions`).
+    @State private var misplacedSessions: [String] = []
+    /// Those asked about in this launch: one the user let be is asked about again next launch, not now.
+    @State private var misplacedAsked: Set<String> = []
+    /// The ask before they are moved (MisplacedSessionsSheet).
+    @State private var misplacedPrompt: MisplacedPrompt?
+    /// What the user agreed to move, sent once the ask has gone.
+    @State private var misplacedAgreed: [String]?
     /// It was shown: no update toast on top of it this time.
     @State private var newsShown = false
     @State private var globalEdition = false
@@ -139,7 +149,12 @@ struct MainView: View {
     /// Back to the page the app was last on, when it is still there; a link or a notification
     /// that opened the app has already picked its own.
     private func restorePlace() {
-        guard selection == nil, let kept = UserDefaults.standard.string(forKey: Self.placeKey) else { return }
+        guard selection == nil else { return }
+        // Nothing kept (a new install): the first tab, Bot.
+        guard let kept = UserDefaults.standard.string(forKey: Self.placeKey) else {
+            if usesTabs { openBots([]) }
+            return
+        }
         let parts = kept.split(separator: ":", maxSplits: 1).map(String.init)
         // An empty value (`-dsh.lastPlace ""`) is no place.
         guard let kind = parts.first else { return }
@@ -218,8 +233,16 @@ struct MainView: View {
     /// Announcements are made once, so never under a sheet.
     private var canAnnounce: Bool {
         scenePhase == .active && onboarding == nil && sheet == nil && whatsNew == nil && !globalEdition
-            && !app.fishPocket.phonePrompt
+            && !app.fishPocket.phonePrompt && appNotice == nil && misplacedPrompt == nil
     }
+
+    /// The report's title: moving sessions aside is done on an engine that was up.
+    private var recoveredTitle: Text {
+        recovered?.allSatisfy { $0.action == "quarantine-sessions" } == true ? Text("已移走出错的会话") : Text("引擎起来了")
+    }
+
+    /// Misplaced session folders not yet asked about in this launch.
+    private var misplacedToAsk: [String] { misplacedSessions.filter { !misplacedAsked.contains($0) } }
 
     /// The width's own layout, with the way into the plugin store.
     private var layout: some View {
@@ -307,7 +330,7 @@ struct MainView: View {
             app.phoneControlRequest = nil
             sheet = .phoneControl
         }
-        .fullScreenCover(isPresented: $webOpen) { WebFallbackView() }
+        .fullScreenCover(isPresented: $webOpen) { WebFallbackView().guardianLocked("未成年人模式下，打开 DeepSeek 官方网页要监护人输入密码。") { webOpen = false } }
         // The Live Activity and the widgets; a cold launch keeps the link until this view is up.
         .onChange(of: link?.token, initial: true) {
             guard let request = link else { return }
@@ -393,10 +416,17 @@ struct MainView: View {
         // The App Store's country, for the 国际版 row, even on a launch that announces something else.
         .task { await GlobalEditionOffer.shared.refresh() }
         // Again once the account is read: whether it is asked for a phone number comes with it.
-        .task(id: [canAnnounce, app.fishPocket.phoneRequired]) {
+        .task(id: [canAnnounce, app.fishPocket.phoneRequired, !misplacedToAsk.isEmpty]) {
             guard canAnnounce else { return }
             if let actions = NodeEngine.shared.takeRecoveryReport() {
                 recovered = actions
+                return
+            }
+            // Nothing else opens until these are dealt with, so they come before any news.
+            let misplaced = misplacedToAsk
+            if !misplaced.isEmpty {
+                misplacedAsked.formUnion(misplaced)
+                misplacedPrompt = MisplacedPrompt(paths: misplaced)
                 return
             }
             if let release = WhatsNew.take() {
@@ -408,6 +438,14 @@ struct MainView: View {
             if app.fishPocket.takePhonePrompt() {
                 app.fishPocket.phonePrompt = true
                 return
+            }
+            // A notice from the service, in the mainland edition: once each.
+            if Edition.isMainland {
+                await app.fishPocket.loadAppOptions()
+                if canAnnounce, let notice = app.fishPocket.takeNotice() {
+                    appNotice = notice
+                    return
+                }
             }
             // The mainland edition with an App Store outside mainland China: once, Fish Pocket Global.
             await GlobalEditionOffer.shared.refresh()
@@ -466,6 +504,11 @@ struct MainView: View {
         // An archived current session leaves the main view (here, the drawer, a follow push).
         .onChange(of: app.archived) { _, archived in
             if let selection, archived.contains(selection) { self.selection = nil }
+        }
+        // So does one deleted for good (删除会话 in its menus), its page gone with it.
+        .onChange(of: app.deleted) { _, deleted in
+            if let selection, deleted.contains(selection) { self.selection = nil }
+            if usesTabs, let pushedSession, deleted.contains(pushedSession) { sessionsPath.removeAll() }
         }
         // A blank conversation lost to an engine restart: its successor takes its place, the page
         // staying where it is (no sheet closed, no tab changed).
@@ -643,6 +686,7 @@ struct MainView: View {
         case "imagegen": sheet = .imageGen
         case "whatsnew": whatsNew = WhatsNew.current
         case "globaledition": globalEdition = AppStoreApp.globalPage != nil
+        case "notice": appNotice = .demo
         case "capabilities": sheet = .capabilities
         case "phonecontrol": sheet = .phoneControl
         case "shortcuts": if usesTabs { tab = .explore; explorePath = [.shortcuts] } else { sheet = .shortcuts }
@@ -724,26 +768,32 @@ struct MainView: View {
 
     var body: some View {
         shell
-        .sheet(item: $sheet) { page(of: $0).sheetNotices() }
+        // The sheets hang outside `shell` and its ink: each takes it again, or iOS 17 and 18
+        // draw their ✕ and links in the system's blue.
+        .sheet(item: $sheet) { page(of: $0).inkTint().sheetNotices() }
         .sheet(item: $onboarding, onDismiss: onboardingDismissed) { step in
-            switch step {
-            case .signIn(let ref, let autoStart):
-                SignInSheet(
-                    autoStart: autoStart,
-                    addAPIKey: { keyEditorRef = ref },
-                    useFishPocket: fishPocketOption
-                )
-            case .key(let ref):
-                OnboardingKeySheet(ref: ref) { onboarding = nil }
+            Group {
+                switch step {
+                case .signIn(let ref, let autoStart):
+                    SignInSheet(
+                        autoStart: autoStart,
+                        addAPIKey: { keyEditorRef = ref },
+                        useFishPocket: fishPocketOption
+                    )
+                case .key(let ref):
+                    OnboardingKeySheet(ref: ref) { onboarding = nil }
+                }
             }
+            .inkTint()
         }
         .sheet(item: Binding(get: { DeskPetLibrary.shared.preview }, set: { DeskPetLibrary.shared.preview = $0 })) { pet in
-            SheetStack { DeskPetPreview(pet: pet, onRevise: reviseDeskPet) }.sheetNotices()
+            SheetStack { DeskPetPreview(pet: pet, onRevise: reviseDeskPet) }.inkTint().sheetNotices()
         }
         .sheet(item: Binding(get: { DeskPetLibrary.shared.importPreview }, set: { DeskPetLibrary.shared.importPreview = $0 })) { preview in
-            SheetStack { DeskPetImportPreview(preview: preview) }.sheetNotices()
+            SheetStack { DeskPetImportPreview(preview: preview) }.inkTint().sheetNotices()
         }
-        .sheet(item: $whatsNew) { WhatsNewSheet(release: $0) }
+        .sheet(item: $whatsNew) { WhatsNewSheet(release: $0).inkTint() }
+        .sheet(item: $appNotice) { AppNoticeSheet(notice: $0).inkTint() }
         .modifier(ShellDialogs())
         .overlay { ShellNotices() }
         .overlay {
@@ -761,16 +811,33 @@ struct MainView: View {
         .animation(.snappy, value: supportDialog)
         // The Fish Pocket packs, opened from a conversation's out-of-balance card (QuotaNotice).
         .sheet(isPresented: Binding(get: { app.fishPocket.quotaPrompt }, set: { app.fishPocket.quotaPrompt = $0 })) {
-            FishPocketTopUpSheet().sheetNotices()
+            FishPocketTopUpSheet().inkTint().sheetNotices()
         }
         // Binding a phone number: a conversation's card (PhoneRequiredNotice), or once after an update.
         .sheet(isPresented: Binding(get: { app.fishPocket.phonePrompt }, set: { app.fishPocket.phonePrompt = $0 })) {
-            PhoneBindingSheet().sheetNotices()
+            PhoneBindingSheet().inkTint().sheetNotices()
         }
         .sheet(isPresented: $globalEdition) {
-            if let page = AppStoreApp.globalPage { GlobalEditionSheet(page: page) }
+            if let page = AppStoreApp.globalPage { GlobalEditionSheet(page: page).inkTint() }
         }
-        .alert("引擎起来了", isPresented: Binding(get: { recovered != nil }, set: { if !$0 { recovered = nil } })) {
+        .onReceive(NodeEngine.shared.$recovery) { state in
+            let found = state?.misplacedSessions ?? []
+            if found != misplacedSessions { misplacedSessions = found }
+        }
+        // A step asked for while the engine runs (moving misplaced sessions aside) is told once
+        // the engine it restarted is connected; the first connection's report the queue above takes.
+        .task(id: app.generation) {
+            guard app.generation > 1, canAnnounce, let actions = NodeEngine.shared.takeRecoveryReport() else { return }
+            recovered = actions
+        }
+        .sheet(item: $misplacedPrompt, onDismiss: {
+            guard let paths = misplacedAgreed else { return }
+            misplacedAgreed = nil
+            NodeEngine.shared.requestRecovery(.quarantineSessions(paths: paths))
+        }) { prompt in
+            MisplacedSessionsSheet(paths: prompt.paths) { misplacedAgreed = prompt.paths }.inkTint()
+        }
+        .alert(recoveredTitle, isPresented: Binding(get: { recovered != nil }, set: { if !$0 { recovered = nil } })) {
             if recovered?.contains(where: { $0.action == "safe-mode" && !($0.disabled ?? []).isEmpty }) == true {
                 Button("去插件页") { sheet = .plugins }
             }
@@ -1158,18 +1225,19 @@ struct MainView: View {
     @available(iOS 18.0, *)
     private var tabLayout: some View {
         TabView(selection: $tab) {
-            Tab(value: HomeTab.sessions) {
-                Group { if sessionsSideBySide { sessionsSplit } else { sessionsStack } }.tabBarEdgeForNotices()
-            } label: {
-                tabLabel(Text(DrawerView.sessionsTitle), "fp.message", custom: true)
-            }
-            .badge(badges.waiting)
+            // Bot first, then 会话 (the user's order).
             Tab(value: HomeTab.bot) {
                 Group { if sessionsSideBySide { botSplit } else { botStack(openDrawer: nil) } }.tabBarEdgeForNotices()
             } label: {
                 tabLabel(Text(verbatim: "Bot"), "fp.bot", custom: true)
             }
             .badge(badges.botPending)
+            Tab(value: HomeTab.sessions) {
+                Group { if sessionsSideBySide { sessionsSplit } else { sessionsStack } }.tabBarEdgeForNotices()
+            } label: {
+                tabLabel(Text(DrawerView.sessionsTitle), "fp.message", custom: true)
+            }
+            .badge(badges.waiting)
             // 活动: what keeps the app running off screen, and why (BackgroundWork.swift).
             Tab(value: HomeTab.todo) {
                 NavigationStack { ActivityPage(asTab: true, open: openWork) }.tabBarEdgeForNotices()
@@ -1207,16 +1275,16 @@ struct MainView: View {
     /// the chat, as it is from iOS 18.
     private var phoneTabLayout: some View {
         TabView(selection: $tab) {
-            Group { if sessionsSideBySide { sessionsSplit } else { sessionsStack } }
-                .tabBarEdgeForNotices()
-                .tabItem { tabLabel(Text(DrawerView.sessionsTitle), "fp.message", custom: true) }
-                .tag(HomeTab.sessions)
-                .badge(badges.waiting)
             Group { if sessionsSideBySide { botSplit } else { botStack(openDrawer: nil) } }
                 .tabBarEdgeForNotices()
                 .tabItem { tabLabel(Text(verbatim: "Bot"), "fp.bot", custom: true) }
                 .tag(HomeTab.bot)
                 .badge(badges.botPending)
+            Group { if sessionsSideBySide { sessionsSplit } else { sessionsStack } }
+                .tabBarEdgeForNotices()
+                .tabItem { tabLabel(Text(DrawerView.sessionsTitle), "fp.message", custom: true) }
+                .tag(HomeTab.sessions)
+                .badge(badges.waiting)
             NavigationStack { ActivityPage(asTab: true, open: openWork) }
                 .tabBarEdgeForNotices()
                 .tabItem { tabLabel(Text(ActivityPage.title), activitySymbol, custom: true) }

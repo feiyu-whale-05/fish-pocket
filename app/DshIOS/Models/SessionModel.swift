@@ -274,7 +274,7 @@ final class SessionModel {
                         if failure.code == "ACCOUNT_QUOTA" { Task { await app.account.refreshDetails() } }
                     }
                     // The card offers binding while the account reads as unbound (PhoneRequiredNotice).
-                    if failure.isPhoneRequired || failure.isRealNameRequired, app.fishPocket.signedIn { Task { await app.fishPocket.refresh() } }
+                    if failure.isPhoneRequired, app.fishPocket.signedIn { Task { await app.fishPocket.refresh() } }
                     // A key that stopped working is the conversation's card to explain; none at all is the first step.
                     if failure.credentialProblem == .missing {
                         app.requestCredentials(modelCatalog?.selection(self)?.provider == FishPocketAPI.provider ? .fishPocket : .start)

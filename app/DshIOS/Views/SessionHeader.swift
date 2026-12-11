@@ -51,10 +51,17 @@ struct SessionTitleMenu: View {
                 Button { Task { await app.fork(session: sessionId, from: .current) } } label: {
                     Label("分叉会话", systemImage: "arrow.triangle.branch")
                 }
-                // The root view leaves an archived session for a new one.
+                // The root view leaves an archived session for a new one, and a deleted one.
                 Button { Task { await app.archive(sessionId) } } label: {
                     Label("归档会话", systemImage: "archivebox")
                 }
+                // For good, after the same sheet as 已归档会话's 永久删除 (`ShellDialogs`).
+                Button(role: .destructive) {
+                    app.deleteRequest = SessionDeleteRequest(sessionId: sessionId, title: title)
+                } label: {
+                    Label("删除会话", systemImage: "trash")
+                }
+                .disabled(app.sessions[sessionId]?.running ?? false)
             } header: {
                 if let preset = app.presetId(of: sessionId) { Text(catalog.name(of: preset)) }
             }

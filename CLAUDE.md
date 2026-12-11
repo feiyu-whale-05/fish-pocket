@@ -20,14 +20,17 @@ App Store 上有两个 App：大陆版（`com.wsw.dsh-ios`）和国际版「Fish
 - 代码要知道自己是哪个 App Store App 时（更新检查、评价和分享用的 App Store 页面、分享海报的二维码），用 `Core/AppStoreApp.swift`：它从构建设置读 Bundle ID 和 App Store ID，不读运行时的 Bundle ID，侧载的包会被重签成别的 ID。不要在代码里再写死哪个版本的 ID。分享海报的二维码按它现场生成，不是图片素材。
 - **两个版本的 Fish Pocket 账号不互通**：每个版本连自己的 Fish Pocket 服务（构建时的 `FISH_POCKET_API_URL`，Xcode Cloud 上每个版本的工作流各填自己的地址），同一个 Apple ID 在两边是两个账号，余额、订阅各算各的。两边卖的积分包和订阅是同一套，App Store 的商品 ID 只属于一个 App，国际版用自己的商品 ID，服务按 `/v1/products` 请求头 `x-client-bundle`（签名的 Bundle ID）给它国际版的 ID。商品 ID 对照表和开关写在后端的 API 说明里。以后加积分包或订阅档位，两个 App 在 App Store Connect 上都要建。
 - **发给 Fish Pocket 服务的每个请求都带 `x-client-bundle`**（签名的 Bundle ID，`FishPocketAPI.clientBundle`）：`FishPocketHTTP` 和语音中转的握手自动带上；引擎的 `fish-pocket` 线路从环境变量 `FISH_POCKET_CLIENT_BUNDLE` 读到它，对话和读模型列表时带上。后端靠它记下每个请求来自哪个 App，签发 runtime key 时也记下，引擎拿 key 发的请求（对话、生图）按 key 记的算。除了记录，后端只按它决定一件事：给这个版本哪些对话模型（见「模型选择」）。以后新加直连服务的请求，也要带上它。
-- **大陆版只列中国大陆的服务，用户自己填地址的不限制。**版本看 `DSH_EDITION`（大陆版 `cn`，国际版 `global`），写进 Info.plist 的 `DshEdition`，由 `Core/Edition.swift` 读；没写的一律按大陆版。限制的只是 App 自己在原生界面上列出来的服务商：「其他模型服务」的目录里只留中国大陆厂商自己的服务（`Edition.mainlandModelProviders`；kimi-coding、xiaomi、ant-ling 是厂商只有一个地址的），DeepSeek、Fish Pocket 照常；生图只留 Seedream、DashScope、智谱，加上只连用户给的地址的 OpenAI 兼容渠道（中转站，Fish Pocket 账号也是其中一个）和 ComfyUI（`ImageGenProvider.inMainlandEdition`），ChatGPT、Grok、Google 的订阅登录不列；「全部设置」和插件详情页不列「其他模型服务」和生图这两张通用表单（`Edition.showsForm`），它们的选项里有所有服务商。自定义 API、中转站、公司内部的服务、改接口地址都是正常需求，不限制。`engine/test/edition.test.mjs` 读这两份名单，查每一家还在 pi-ai 目录和生图插件里、默认地址还在中国大陆。Fish Pocket 服务、语音、插件市场、远程控制、连接器、聊天软件不在这条规则里。国际版完全不受影响。
-- **只管原生界面，网页版、第三方插件、Agent 配的不管，用户以前配好的也不动。**界面上不列就是全部限制：引擎只为下一条的实名知道自己是哪个版本，不拦设置写入、网页路由和工具调用，也不在 skill、给模型的说明里写「不要用某某服务」去约束 Agent。升级上来的老用户以前配好的境外服务一律保留、照常能用（选模型的列表里照样有它们的模型，生图的默认还是原来那家），只是没了再配置的入口，所以也不用提示什么。替用户写的只有两处：一是生图插件自带的默认是 Google，默认没设过、也没存 Google 的 Key 时（新装就是这样），大陆版把默认设成 Seedream（`Edition.settleImageDefault`），设过的、在用 Google 的都不动；二是用自己的方舟 Key 生图时，图上的「AI 生成」水印大陆版一律加，设置页不给「不添加」，保存时总写「添加」，以前选了「不添加」的升级后改回一次（`Edition.settleImageWatermark`），之后网页版、Agent 再改的不管。生图设置页「默认使用」里，当前默认是境外服务时照样列着它，换走后才不列。
-- **大陆版用自己的 Key 或地址时先要实名**（`engine/plugins/fish-pocket/own-keys.mjs`）：「其他模型服务」、DeepSeek API Key、自定义接口、中转站，以及生图里用自己的 Key 或地址的渠道，按国家规定都要实名。没登录 Fish Pocket 账号、或账号没绑手机号时，这一轮不发出去，聊天里出「需要实名」卡片（`RealNameNotice`）：登录、绑手机号后重发，或者改用 DeepSeek 官方账号登录（`deepseek-account`，那条线路由 DeepSeek 提供并负责，不拦也不送审）。Fish Pocket 线路服务端本来就实名、审核，也不拦。实名之后，每一轮先把用户这一轮自己发的话和图（`input-marks.mjs` 的 `roundInput`）送 Fish Pocket 服务审核（`POST /v1/review`，只审核、不转发，请求照旧从手机直接发给用户配的服务），回复边出边送审（`/v1/review/reply`），拒绝时的说法和 Fish Pocket 线路一样。配好的 Key 一律不删。
-  - **为什么拦在引擎、引擎为什么要知道版本**：这些请求从引擎直接发给服务商，不经过 Fish Pocket 服务。会话、Bot 私聊、群聊、子智能体、计划任务、语音通话、网页版都从 `llm/stream` 出去，生图从生图工具的 `tools/execute` 出去，只有在这两处拦才拦得全；只在原生界面拦，网页版、计划任务、Bot 的聊天软件渠道都会漏。国际版不受这条管，所以 App 启动引擎时传 `FISH_POCKET_EDITION`（`NodeEngine`，取 `Edition.current`），是 `cn` 才挂这道检查。这是引擎里唯一按版本分的地方，别的限制仍然只在原生界面。
-  - 服务连不上时，以前审核通过过的 Key（`$DSH_IOS_DATA/own-key-review.json` 记着最近几个的指纹）照常放行、不审回复，从没通过过的报「暂时无法确认」；账号失效或没绑手机号（401、451）一律拦。已知缺口：被拒的这一轮留在历史里，下一轮会随历史发给用户配的服务（`llm/stream` 改不了要发的消息）；改图时引用的图不另送审；网页版的生图 Studio 不走生图工具，不在这道检查里。
-  - DS Bot 会把同一个请求改写一份（缓存键、工具范围、图片、密钥打码）从头再走一遍 `llm/stream`，这道检查按消息 id 认出是同一个、还在流式的请求，直接放过，一轮只审一次（`fingerprintOf`）。升级 DSH 或 DS Bot 后在模拟器上发一轮，看网关审计日志里是不是只有一条。
-  - **用自己的火山 Key 合成语音也要先实名**（`VolcSpeech.synthesisAllowed`）：通话里她的声音、朗读、语音消息、试听音色都从 App 直接连火山（`CallSynthesizer`、`TTS3Synthesizer`），不经过引擎，所以拦在 App 里。没登录或没绑手机号时弹「需要实名」（登录或绑手机号），这一次不合成，通话不接通。念的都是审过的回复，不另送审；语音识别不是生成，不拦；Fish Pocket 线路照旧。账号这会儿读不到时，按这台设备上次读到的算。已知缺口：朗读选 DeepSeek 时，引擎的 `ios-speech` 先用用户自己存的 DeepSeek API Key，这条没拦。
-- **在中国大陆以外的 App Store 用大陆版的**（`Storefront`，不看设备地区），「探索 → 其他」有一行「国际版」（iOS 17 的 iPad 上在设置底部那组链接里），打开 Fish Pocket Global 的 App Store 页面（`DSH_GLOBAL_APP_STORE_ID`，`Core/GlobalEditionOffer.swift`）。另有一张只弹一次的推荐页（`GlobalEditionSheet`，排在「新功能」后面），现在关着（`GlobalEditionOffer.announces`），打开后没看过的人弹一次。Debug 版用 `-dshStorefront USA` 当成在美国区，`-dshOpen globaledition` 直接打开推荐页。
+- **大陆版只列中国大陆的服务，用户自己填地址的不限制。**版本看 `DSH_EDITION`（大陆版 `cn`，国际版 `global`），写进 Info.plist 的 `DshEdition`，由 `Core/Edition.swift` 读；没写的一律按大陆版。限制的只是 App 自己在原生界面上列出来的服务商：「其他模型服务」的目录里只留中国大陆厂商自己的服务（`Edition.mainlandModelProviders`；kimi-coding、xiaomi、ant-ling 是厂商只有一个地址的），DeepSeek、Fish Pocket 照常；生图只留 Seedream、DashScope、智谱，加上只连用户给的地址的 OpenAI 兼容渠道（中转站，Fish Pocket 账号也是其中一个）和 ComfyUI（`ImageGenProvider.inMainlandEdition`），ChatGPT、Grok、Google 的订阅登录不列；「全部设置」和插件详情页不列「其他模型服务」和生图这两张通用表单（`Edition.showsForm`），它们的选项里有所有服务商。自定义 API、中转站、公司内部的服务、改接口地址都是正常需求，不限制。`engine/test/edition.test.mjs` 读这两份名单，查每一家还在 pi-ai 目录和生图插件里、默认地址还在中国大陆。连接器列哪些由服务端按版本下发（见「连接器清单：服务端下发」），邮箱页的说明大陆版不提 Gmail。Fish Pocket 服务、语音、插件市场、远程控制、聊天软件不在这条规则里。国际版完全不受影响。
+- **只管原生界面，网页版、第三方插件、Agent 配的不管，用户以前配好的也不动。**界面上不列就是全部限制：引擎不拦设置写入、网页路由和工具调用，也不在 skill、给模型的说明里写「不要用某某服务」去约束 Agent。升级上来的老用户以前配好的境外服务一律保留、照常能用（选模型的列表里照样有它们的模型，生图的默认还是原来那家），只是没了再配置的入口，所以也不用提示什么。替用户写的只有两处：一是生图插件自带的默认是 Google，默认没设过、也没存 Google 的 Key 时（新装就是这样），大陆版把默认设成 Seedream（`Edition.settleImageDefault`），设过的、在用 Google 的都不动；二是用自己的方舟 Key 生图时，图上的「AI 生成」水印大陆版一律加，设置页不给「不添加」，保存时总写「添加」，以前选了「不添加」的升级后改回一次（`Edition.settleImageWatermark`），之后网页版、Agent 再改的不管。生图设置页「默认使用」里，当前默认是境外服务时照样列着它，换走后才不列。
+- **大陆版用自己的 Key 或地址，不要求登录、不送审，只在配置时说清楚**（`Views/OwnServiceNotice.swift`）：「其他模型服务」、DeepSeek API Key、自定义 API（中转站）、改接口地址，生图里用自己的 Key 或地址的渠道（含 OpenAI 兼容渠道和 ComfyUI），语音里火山引擎自己的 Key，配好就能直接用，不用登录 Fish Pocket 账号，内容也不经过 Fish Pocket 的服务器。原因：这些请求从手机直接发给用户自己选的服务商，回复由那家的模型生成，内容安全由那家负责；同类产品（TRAE 国内版、腾讯 WorkBuddy、OpenCat、Chatbox）也都是这样。以前有过一道引擎里的检查（没登录、没绑手机号就不发，每一轮送 Fish Pocket 服务审核），已经整个拿掉，别加回来。要做的是在配置时把这件事写清楚：
+  - **说明页，每次都弹**（`OwnServiceNotice`）：每次开始配置任意一种自带 Key 时都弹出，点「我已了解，继续」才往下配，点「取消」就退回、不保存。不记「看过了」，打开配置页、点开始配置的按钮都会再问（用户要求每一次设置都提醒，尤其是「模型」页的添加提供商和自定义 API）；同一次操作里按钮刚问过、紧接着打开的配置页不再问第二遍（`justAccepted`）。老用户以前配好的照常能用、不拦。配置页加 `.ownServiceGate()`（取消时关掉这一页），开始配置的按钮先 `await OwnServiceNotice.confirm()`。
+  - **配置页底部一行**（`OwnServiceFooter`）：上面这些配置页底部都有一行短说明；DeepSeek API Key 的弹框、「添加 DeepSeek API Key 开始使用」和网页搜索里的旧版 DeepSeek 搜索没有页底，写在它们自己的说明下面。
+  - 说明页和那一行的文字是用户审定的，一字不改。现在接上的入口：模型设置的 DeepSeek API Key、首次使用的「添加 DeepSeek API Key 开始使用」、「模型」页的添加提供商和每个提供商的编辑页（含高级里的 API 地址）、自定义 API、生图的每个 API Key 渠道和 ComfyUI、语音输入 / 朗读 / 语音通话里选火山引擎自己的 Key、「全部设置」和插件详情页里模型服务的通用表单（`llm-` 开头的，DeepSeek 账号除外）、网页搜索选旧版 DeepSeek 搜索时。以后新加用户自己填 Key 或地址的模型、生图、语音服务入口，同样接上这两样。国际版两样都没有。
+  - **换到不是 Fish Pocket 的连接方式、登录 DeepSeek 账号前，也每次说清楚**（`Views/LineNotice.swift`，和说明页同一种底部卡片 `NoticeCard`，文字另写，说明页的不动）：选模型的列表（`ModelSearchList` 的每个入口：新会话顶栏、标题菜单、「＋」面板、默认模型、Bot 的模型页）、新建 Bot 的模型、Bot 还没有模型时那张卡片，切过去的连接方式和当前的不同、又不是 Fish Pocket 时先弹「切换到「名字」」，同一种连接方式里换模型不弹，点「取消」就不换。登录 DeepSeek 账号前（`SignInSheet.start()`，各处的「登录 DeepSeek」都走它）先弹「使用你自己的模型服务」。两张都写：对话从这台设备直接发给服务商、不经过 Fish Pocket 的服务器，Fish Pocket 不做安全审核、内容安全自己负责，AI 的回复要注意甄别。以后新加能换到这类连接方式的入口，同样接上。
+- **大陆版里用户自己填的内容都要登录 Fish Pocket 账号并过审核，和 AI 的对话除外**（`Views/FishPocketGate.swift`、`Core/NameCheck.swift`、`Core/AvatarCheck.swift`）。文字一律走 `/v1/texts/check`，**一次保存的几项放进同一个请求**（`{"scene":…,"items":[{kind,text}]}`，最多 16 项，回 `{ok, refused:[kind]}`），不逐项发；照片走 `/v1/avatars/check`（Bot 是 `bot`、群聊是 `group`，图缩到 512 像素以内转 JPEG）。**每个审核请求都带 `scene`**，说明是在哪个功能里填的（`ReviewScene`：`bot_create`、`bot_profile`、`group_create`、`schedule_edit`、`pet_rename` 等），以后服务端可以按场景分别处理。查的有：Bot 和群聊的名字（`bot`、`group`），Bot 的「负责什么」、工作说明、新建时的第一件事（`bot_role`、`bot_instructions`、`bot_brief`），群公告、新建群聊的第一句话、群目标（`group_notice`、`group_brief`、`group_goal`），定时任务的名字和要做的事（`schedule_title`、`schedule_prompt`），团队设置里的能力（`capability`），语音消息「什么时候发」的规则（`voice_rule`，大陆版改成点「保存」再存），桌宠名、自定义音色名（`pet_name`、`voice_name`），以及 Bot 和群聊的照片（新建 Bot 时也能直接选照片）。只在用户新建、修改的那一下查，已经存下的不回头补查（以前进 Bot 列表时会补查已有的群名、不能用的改回成员名，已经去掉）。不查的：会话改名（会话的标题是 AI 起的，AI 写的东西已经审过），文件夹、终端、自定义连接器的名字（太多、太细），和 AI 的对话（输入框、回答 Agent 的提问、Bot 卡片里的表单、记忆对话、Mini App 发给 Agent 的话，照原来的策略由服务端在对话时审），举报，API Key、令牌、密码、地址、端口、邮箱、手机号、验证码和邀请码、定时规则、搜索框、插件和模型的配置表单，监护人的称呼和手机号（只存在本机），密钥的「用途」，Bot 起草的邮件正文，桌宠导入的文件，内置形象，「移除照片，显示成员」。保存时没登录的先弹一张卡说为什么（`FishPocketGate.Reason`，Bot 和群聊的资料、名字、照片、其他内容各一句），点「登录」打开 Fish Pocket 登录页（`FishPocketPage`，登录完、要绑手机号的绑好后自己关），登录后再查，不登录存不了。弹出页里的提示要盖在弹出页上面，弹出页加 `.sheetNotices()`。新加用户能填的地方，按这条接上 `NameCheck.review`（自己显示原因）或 `NameCheck.approve`（没过时弹提示），`kind` 在 App 的 `NameCheck.Kind` 和服务端的名单里同时加，在 `ReviewScene` 里给它一个新的场景。只有明确回 `{"ok":false}` 才拦，别的回复、出错、3 秒超时都放行。查过的结果存在本机，但保存时每次都重新问服务端（服务端自己按内容缓存），服务端连不上时才用本机记下的结果：审核关着时放行过的内容，打开审核后再保存照样会被查。Agent 用 DS Bot 自己的工具（`create_bot`、`update_bot`、`create_group`、`update_group`）建 Bot 和群、改名字、文字和照片，不审、也不要求登录：Agent 写的东西在对话里已经审过（以前引擎里拦过一阵，已经整个拿掉，别加回来）。网页版里改的也不管。国际版不查、不要求登录。
+- **大陆版举报要登录**（`ContentReportButton`）：回复、Bot 私聊、群聊消息、图片、语音消息长按菜单里的「举报」，没登录时先走同一张卡和登录页，登录后接着打开举报页；`POST /v1/content-reports` 只带着账号发（`FishPocketAccount.sendSignedIn`），登录失效了报错，不匿名发。
+- **模型提供商显示中文名**（`Edition.providerName`，紧挨 `mainlandModelProviders`）：中国大陆厂商的服务在「模型」页的添加列表、提供商列表和编辑页、选模型列表的卡片、插件详情页里都显示中文名（简体、繁体写中文，别的语言写英文或品牌名），「模型」页的两张列表里 id 用灰色小字标在名字下面。不在表里的照旧显示 pi-ai 给的名字。国际版用同一张表。`mainlandModelProviders` 加了新的一家，这里同时补上它的中文名和译文。
+- **大陆版的「探索 → 其他」一直有一行「国际版」**（iOS 17 的 iPad 上在设置底部那组链接里，`GlobalEditionOffer.listed`），不看在哪个区的 App Store，打开 Fish Pocket Global 的 App Store 页面（`DSH_GLOBAL_APP_STORE_ID`，`Core/GlobalEditionOffer.swift`）；国际版没有这一行。Fish Pocket 登录页和绑定手机号页底部也有一行「非中国大陆用户，请访问国际版 Fish Pocket Global。」（`GlobalEditionNote`，两处同一个组件）。另有一张只弹一次的推荐页（`GlobalEditionSheet`，排在「新功能」后面），只给在中国大陆以外的 App Store 用大陆版的人（`Storefront`，不看设备地区），现在关着（`GlobalEditionOffer.announces`），打开后没看过的人弹一次。Debug 版用 `-dshStorefront USA` 当成在美国区，`-dshOpen globaledition` 直接打开推荐页。
 - **以后新加能让用户选服务商的入口**（新的模型、生图、语音服务，插件升级带来的新服务商），先判断大陆版列不列：App 自己列出来的境外服务，界面上按 `Edition.isMainland` 不列；用户自己填地址的照常。升级 DSH、pi-ai 或 dsh-image-gen 后照这条过一遍，「全部设置」里新出现的表单也看一眼选项。
 
 ## 「新功能」弹窗：每次发版怎么更新内容
@@ -81,6 +84,7 @@ App Store 上有两个 App：大陆版（`com.wsw.dsh-ios`）和国际版「Fish
 - 工程文件不进仓库。Xcode Cloud 克隆后跑 `app/ci_scripts/ci_post_clone.sh`：装工具、下载 nodejs-mobile 和 Python、编译 libgit2、组装引擎、生成工程。这个脚本在 Mac 上也能直接跑，改完先本地跑一遍。
 - build 号由 Xcode Cloud 分配，每次构建加 1，失败的也占号。脚本把它写进生成的工程，`app/project.yml` 里的 `CURRENT_PROJECT_VERSION` 只对本地构建有效。
 - Fish Pocket 账号要构建时带上服务地址才会出现（`FISH_POCKET_API_URL`，`app/project.yml` 里默认为空）。云端构建从工作流的环境变量读它，脚本写进生成的工程；本地构建从 `.env.local` 读它（不进 git，照 `.env.local.example` 写；Claude Code 新建 worktree 时按 `.worktreeinclude` 拷过去），`scripts/run-sim.sh`、`scripts/run-device.sh` 自动带上，打包时会打印账号功能是开还是关（不设是正常的，账号不是必需的）；自己手写 `xcodebuild` 时要在命令行上传。两个版本连的是不同的服务（见「大陆版和国际版」），本地构建国际版时把地址换成国际版的。没带地址的构建里看不到这个功能，「新功能」里也不提它。
+- 图片元数据里写的生成方编码（`FISH_POCKET_CONTENT_PRODUCER`，`Views/AIMark.swift`）和服务地址一样，云端从工作流的环境变量读，本地从 `.env.local` 读。**大陆版的 Release 构建没设它会直接报错停下**（`project.yml` 里 App 的「Check content producer code」），所以大陆版的 Xcode Cloud 工作流和本地打提审包都要带上；Debug 和国际版没设时照旧写「Fish Pocket」。
 - 改了 `app/project.yml` 里 SwiftPM 依赖的版本后，本地构建一次，把 `app/DshIOS.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` 拷到 `app/ci_scripts/Package.resolved`。Xcode Cloud 不自己解析版本，两边对不上会构建失败。
 
 ### 分支
@@ -131,11 +135,12 @@ Debug 构建共用一份编译缓存（`app/project.yml` 的 `configs: Debug`）
 
 - DSH 随包带升级指南，`engine/node_modules/@deepseek-ai/dsh/docs/upgrade-guide/`，每个版本一个目录。从旧版本到新版本之间的每一条都对一遍：配置行改名的对 `engine/ios.patch.yml`，设置字段改名的对原生设置页，接口改形的对 Swift 调用点。
 - **官方网页版这段版本之间新暴露给用户的功能，原生要逐项对齐，这是升级的一部分，不是事后的遗留。**对比两版 `dsh-web-app/cordis.patch.yml` 默认启用的 `client-ui` 包、各包界面文案（`locale/` 或 `src/client/locales.ts`）的增删，列出新增和改动的功能，再对着 `docs/webui/parity.md` 逐项做。指南的分节不能直接当作这次的变更范围，有些条目旧版本里已经有了，要拿旧版的包核对。项目已定不移植的整块（变更请求与工作树、共享会话、桌面专属）除外。
-- ds-bot 没有指南，只能对两版源码：原生调用的每个接口（`BotModel.call` 的调用点）返回的形状，以及它新增的默认开启的行为（`config.<名字> !== false` 这类开关）。新行为要不要在 iOS 上开，在 `ios.patch.yml` 的 `bot` 配置里定。Bot 和群聊做不做某个功能以它的网页版为准：它有的原生做，它拿掉或挪走的原生跟着拿掉或挪走，不按旧版行为补回去（它的网页端打包在 `client.js`，按 `// src/client/<文件>` 的注释定位，只读来确认有没有、在哪）。
+- ds-bot 没有指南，只能对两版源码：原生调用的每个接口（`BotModel.call` 的调用点）返回的形状，以及它新增的默认开启的行为（`config.<名字> !== false` 这类开关）。新行为要不要在 iOS 上开，在 `engine/plugins/ios-host/bot-config.mjs` 里定：它在用户的配置之上补 App 的默认值、强制关掉几项开关。不要在 `ios.patch.yml` 的 `bot` 那条里写 `config`，补丁会整段盖掉用户在 profile 里写的 DS Bot 设置（#497）。Bot 和群聊做不做某个功能以它的网页版为准：它有的原生做，它拿掉或挪走的原生跟着拿掉或挪走，不按旧版行为补回去（它的网页端打包在 `client.js`，按 `// src/client/<文件>` 的注释定位，只读来确认有没有、在哪）。
 
 然后按顺序：
 
 1. `scripts/build-engine.sh` 收紧，`cd engine && node --test test/*.test.mjs` 全绿（macOS 上先跑 `scripts/build-git-addon.sh`，否则 git 那项会报不存在）。`test/ios-patch.test.mjs` 会查 `ios.patch.yml` 里的每个 id 在新版本里还在不在：补丁对不上的条目运行时只是被跳过，不报错。`ios.patch.yml` 整个关掉的官方插件（如 `harness-dev-context`，它告诉模型用户在网页版里），官方往里新加的东西也会一起被关掉，所以 `test/harness-dev-context.test.mjs` 记下了它现在注册的全部内容，一变就报错：先看新加了什么，再决定继续关着还是只去掉误导的那段，最后更新测试里的清单。
+   `test/self-repair.test.mjs` 从 DSH 包里取出它给会话目录起名的函数，和 `engine/runtime/self-repair.mjs` 照抄的那份比对：报错说明 DSH 改了会话目录的规则，照着新规则改照抄的那份，否则 App 会把正常的会话当成出错的，问用户要不要移走。
 2. **先装旧版，造数据，再覆盖安装新版。**一台自己新建的模拟器装上升级前的包，建一条带工具调用的会话、一条起过子智能体的会话、两个 Bot、一个群并各说几句，然后覆盖安装新包：老会话读得出来、能接着聊，子智能体能追问和中断，Bot 记得之前的话，群里新发一条消息后成员的回复显示出来。老用户都是这么升上来的，只测全新安装测不到这条路。
 3. `scripts/smoke-sim.sh` 把 `-dshOpen` 能到的每个页面截图，并断言包里的 DSH / ds-bot 版本和仓库里钉的一致、所有插件行无错、`/api/bot` 有响应、会话列表可读。`scripts/smoke-matrix.sh <UDID…>` 在几台模拟器上并行跑同一份。要覆盖的是：最新 iOS 的 iPhone 和 iPad、iPhone Duo、iOS 18 和 iOS 26 各一台（分栏和 Tab 布局三代不一样）。旧 runtime 的模拟器启动后截不了图时，`simctl shutdown` 再 `boot` 一次；还不行就新建一台。
 4. **截图要自己逐张看**，脚本只保证页面起得来、数据没报错，看不出一页是不是它该是的那一页。重点看：会话首页、插件页（实验性插件列表里新版本带来的条目）、插件商店、设置、计划任务、连接器、本机能力、Mini Apps，以及 iPad / Duo 上的分栏和 Tab 布局。
@@ -224,17 +229,21 @@ Agent 通过 `bash` 里的 `browser` 命令操作工作台浏览器（用法在 
 - **开发版和发布版**：Agent 写的文件是开发版；用户打开的是发布版，即应用文件夹里的 `.build`：所有文件的完整快照，JSX、TS 已经编译好，打开时不编译、不依赖系统会清理的缓存。发布在 Agent 一轮结束（会话列表里不再有运行中的会话）、读应用列表、第一次打开时进行（`MiniAppPublisher.swift`），按文件的路径、大小、修改时间判断是否过期；有 Agent 在跑时，打开的是上一次发布的版本，不会打开改到一半的应用。上一版留在 `.build-previous`。
 - **加载**：`app/DshIOS/MiniApps/MiniAppServer.swift` 用自定义协议 `fishapp://<id>/` 提供文件，只给本应用文件夹里的东西；用户那边提供发布版，Agent 浏览器那边提供开发版、返回时用 Sucrase（JavaScriptCore 里跑，没有 JIT，所以只在创作时编译）编译；页面开头注入 import map（`react` 等指向内置的 React）和错误上报脚本。
 - **隔离**：每个应用一个独立的 `WKWebsiteDataStore`（按 id 派生），删应用时一起删；能联网，但用内容规则拦掉 localhost、127.x 等本机地址；本机能力只经 SDK 按上面「本机能力」一条开放。后台脚本不在网页里，没有这些隔离，只能用 SDK 给它的那几样（见「后台运行」）。
-- **入口**：「探索」页「创作」一组的「Mini Apps」（iOS 17 的 iPad 侧边栏是「Mini Apps」一行，点开是弹出页）、「活动」页状态卡下面常驻的「Mini Apps」一节（一排图标，自己做的在前、示例在后，点一下打开，最后是「新建」；下面一行「全部 Mini Apps」进整页，见「活动」一节）、聊天里单独一行的 `[名字](fishapp://<id>)` 链接会显示成卡片、`fishpocket://app/<id>` 链接（旧的 `dsh://app/<id>` 也认）、「Mini Apps」小组件（`app/LiveActivity/MiniAppsWidget.swift`）、快捷指令里的「打开 Mini App」（见「快捷指令和 Siri」）。
+- **入口**：「探索」页「创作」一组的「Mini Apps」（iOS 17 的 iPad 侧边栏是「Mini Apps」一行，点开是弹出页）、「活动」页状态卡下面常驻的「Mini Apps」一节（一排图标，只列自己做的；一个都没有时才列示例，下面一行小字注明是示例、可能随版本更新或下架；点一下打开，最后是「新建」；下面一行「全部 Mini Apps」进整页，见「活动」一节）、聊天里单独一行的 `[名字](fishapp://<id>)` 链接会显示成卡片、`fishpocket://app/<id>` 链接（旧的 `dsh://app/<id>` 也认）、「Mini Apps」小组件（`app/LiveActivity/MiniAppsWidget.swift`）、快捷指令里的「打开 Mini App」（见「快捷指令和 Siri」）。
 - **固定成一个 Tab**（`MiniAppPin.swift`）：全屏页左上角的图钉一点就固定（固定后变实心，再点取消；已经固定了别的时先问要不要换），应用 ··· 菜单和 Mini Apps 页的长按菜单里也有「固定到 Tab 栏」，最多固定一个，固定别的就替换它（菜单里写明替换谁）。Agent 用 `mini-app pin <id>` 固定（`engine/runtime/mini-app.mjs` 经本机能力 `miniapp` 到 `MiniAppPinAgent.swift`），已经固定了别的时不换，带 `--replace` 才换，什么时候固定、换之前先问用户写在 mini-apps skill 里。Tab 用统一的 `fp.miniapp` 图标（和会话、Bot 的图标同一个脚本 `scripts/draw-tab-symbols.swift` 生成），标题是应用的名字，Tab 里是应用的整页（同全屏页，没有 ✕）。iOS 17 的 iPad 没有 Tab，改成侧边栏「Mini Apps」下面一行，点开是全屏页，菜单里叫「固定到侧边栏」。固定的是哪个存在 UserDefaults 的 `dsh.miniApp.pinned`，删掉应用时一起取消固定；已经固定在 Tab 里的应用从别处打开时直接切到那个 Tab（`bringForward`），不再开一份。
 - **放到主屏幕**：Mini App 和网页版的「添加到主屏幕」只给两种方式（`AddToHomeScreenSheet`）：小组件（「Mini Apps」「网页版」）、快捷指令（「打开 Mini App」「打开网页版」）。两种都直接进 App，不经过网页，但 App 没法替用户建好，只能写明步骤。以后加别的可放到主屏幕的东西，这两种都要有。原来的第三种 Safari 图标（`HomeScreenShortcut`，每次点开都要先加载官网的 `/add-to-home/` 页面）已经从界面上隐藏，代码留着；用户以前加到桌面的这种图标要一直能用，所以官网的 `/add-to-home/` 页面、它跳回 App 的链接（含 `scheme=dsh`）都不能动。
 - **叫法**：界面上叫 Mini App。探索页的那一行、页面标题、小组件这类指一整组的地方用复数 Mini Apps，指其中一个时用单数 Mini App（「删除 Mini App」「3 个 Mini App」）。简体、繁体中文都直接写英文，不译成「小工具」「應用」：繁体里「小工具」是系统对小组件的叫法，「应用」又会让人以为是我们提供的 App；其他语言用各自的写法（Miniapps、ミニアプリ、미니 앱）。替用户写好、发给 Agent 的话（「帮我做一个记账小工具」）照口语写，不受这条限制。
 - **图标**：默认是 `app.json` 里的 emoji 配底色；文件夹里有 `icon.png`（方形、铺满、不带圆角）时用它。小组件读不到应用文件夹，主 App 写 `mini-apps.json` 时把图标一起拷进 App Group 的 `mini-app-icons/`。示例的图标是 `icon.svg` 画的，改了要重新导出同目录的 `icon.png`（360 像素）。
 - **全屏页的顶栏**：iOS 26 起网页一直铺到系统的透明顶栏下面，滚上去的内容由系统虚化（`MiniAppScreen.swift` 的 `PageWebView`）；页面仍从顶栏下方开始排，`100dvh` 是顶栏以下的高度，顶栏后面是页面自己的底色。更早的系统顶栏是实底的，网页不铺上去。
-- **示例**：自带的几个示例（`MiniAppExamples`）在页面上单独放在「示例」一节，和用户自己做的分开，标题下一行小字「可能随版本更新或下架。你也可以让 Agent 创建自己的 Mini Apps。」，节里按「AI 帮手」「日常工具」「小游戏」分组（`MiniAppExamples.kind`，新示例在这里归一组，没归的和下架后留在手机上的放「其他」）；示例做给用户看、拿来用，测 SDK 用的演示页不放进示例；哪些是示例记在 UserDefaults 里，不写进应用文件夹。示例只在第一次拷进 `~/apps`，之后改了示例，老用户手里还是旧的：所以重做一个示例时，把它上一版三个源文件的指纹加进 `MiniAppExamples.shipped`，`revision` 加 1，没被改过的旧拷贝会换成新版，用户或 Agent 改过的不动。示例存的数据不会清，新版要读得了旧版存下的格式。换新时整个文件夹被替换，旧文件夹里的隐藏文件（`.data`、`.git`）先拷进新文件夹（`keepHidden`），拷不过去就不换。示例的数据用 `fishpocket.storage` 存（各自的 `saved.js`），第一次打开时把旧版存在 localStorage 里的搬过去。小组件和快捷指令读 App Group 里的 `mini-apps.json`，主 App 每次读应用列表时写它。
+- **示例**：自带的几个示例（`MiniAppExamples`）在页面上单独放在「示例」一节，和用户自己做的分开，标题下一行小字「可能随版本更新或下架。你也可以让 Agent 创建自己的 Mini Apps。」，节里按「AI 帮手」「日常工具」「小游戏」分组（`MiniAppExamples.kind`，新示例在这里归一组，没归的和下架后留在手机上的放「其他」）；示例做给用户看、拿来用，测 SDK 用的演示页不放进示例；哪些是示例记在 UserDefaults 里，不写进应用文件夹。示例只在第一次拷进 `~/apps`，之后改了示例，老用户手里还是旧的：所以重做一个示例时，把它上一版三个源文件的指纹加进 `MiniAppExamples.shipped`，`revision` 加 1，没被改过的旧拷贝会换成新版，用户或 Agent 改过的不动。示例存的数据不会清，新版要读得了旧版存下的格式。换新时整个文件夹被替换，旧文件夹里的隐藏文件（`.data`、`.git`）先拷进新文件夹（`keepHidden`），拷不过去就不换。示例的数据用 `fishpocket.storage` 存（各自的 `saved.js`），第一次打开时把旧版存在 localStorage 里的搬过去。打开示例时顶部有一条提醒（`ExampleNote`）：这是示例、可能随版本更新或下架、重要的内容别只存在这里，带「让 Agent 复制一份给我」，点 ✕ 收起到下次打开。示例上的「让 Agent 修改」「让 Agent 修复」和这个按钮发给 Agent 的话，都是先把整个文件夹（连同 `.data`）复制成用户自己的 Mini App、名字和示例区分开，只改复制的那份，示例本身不动；mini-apps skill 里也写了这条，用户在对话里直接说要改示例时同样先复制。小组件和快捷指令读 App Group 里的 `mini-apps.json`，主 App 每次读应用列表时写它。
 - **示例的音效**：游戏和类似游戏的示例（有得分、连续纪录、通关庆祝这类反馈的，比如水果翻翻、习惯打卡）必须带音效；纯工具（日记）不加，用户另外要求的除外（倒数日就是）。音效用 Web Audio 现场合成，写在示例自己的 `sound.js` 里，不放音频文件：`navigator.audioSession.type = 'ambient'`，和用户正在放的音乐混在一起、跟随静音键；WebKit 只在点按时才放声音，所以每次点按都唤醒一下 `AudioContext`；页面上留一个关音效的按钮，开关存在示例自己的 `localStorage` 里。新做或重做一个示例时照这条判断要不要加。
 - **Agent 的浏览器**也能打开 `fishapp://<id>/`，看到的是开发版（现编译、结果放缓存），Agent 用它截图自查；那里的 localStorage 是浏览器的，`fishpocket.storage` 用的是用户数据的拷贝，调 Agent 和本机能力会报 `unavailable`。
 - **运行时**：`app/DshIOS/MiniApps/Runtime` 是 `scripts/build-mini-app-runtime.sh` 打出来的 React 18 和 Sucrase，提交进仓库，平时不用跑。升级版本时改脚本里的版本号重跑，并更新 `THIRD_PARTY_NOTICES.md`。
 - **skill**：`engine/skills/mini-apps/SKILL.md` 告诉 Agent 格式和限制，SDK 的细节在 `references/sdk.md`，`scripts/check.mjs` 是给 Agent 自查用的检查脚本，也按 sdk.json 查 SDK 的用法和权限声明（`engine/test/mini-apps.test.mjs` 测它）。Agent 对应用做的、写文件以外的事都走一个命令 `mini-app`（`engine/runtime/mini-app.mjs`）：`mini-app check <id>` 在 Node 子进程里跑这个检查脚本，`pin`、`unpin`、`pinned` 见上面「固定成一个 Tab」。老会话里读过的 skill 写的是 `node …/scripts/check.mjs <id>`，所以脚本的路径不能挪。改了内置的库、能用的能力、文件格式或入口，同一个提交里更新这份 skill。
+
+## 网页版：界面上叫「DeepSeek 官方网页」
+
+App 里打开的网页版是 DSH 官方的网页界面（`WebFallbackView`），界面上一律叫「DeepSeek 官方网页」（繁体「DeepSeek 官方網頁」，英文「DeepSeek Official Web UI」，日文「DeepSeek 公式 Web」，韩文「DeepSeek 공식 웹」，西班牙文「web oficial de DeepSeek」），表明它是 DeepSeek 官方的界面，不是我们做的：探索页和设置里的入口、小组件、快捷指令和 Siri 说法、提示文字都这样写。代码、文档和这份说明里仍叫网页版。别的网站的网页版（抖音、Agents Anywhere）不受这条影响。
 
 ## 手表 App
 
@@ -318,6 +327,7 @@ Bot 功能的后台是内置的 ds-bot 插件，版本锁定在 `engine/plugins/
 
 Fish Pocket 账号除了积分包，还卖自动续期订阅（`Models/FishPocketAccount.swift`、`Views/FishPocketViews.swift`）：只有按月付的档位（Go、Plus），放在同一个订阅组里，Plus 等级高于 Go，换档由 App Store 处理（升级立即生效，降级从下次续费开始）。卖什么、多少积分、什么价都由服务端定：订阅商品来自 `/v1/products` 的 `subscriptions`（`interval` 不是 `month` 的不显示），没有这个字段时购买页和以前一样只有积分包；价格只显示 App Store 给的 `displayPrice`，档位名用 App Store 商品的显示名称，没有时按 `productCode` 的前缀（`go_monthly` → Go），代码和文案里不写死价格。
 
+- **没登录时只有登录页**（`FishPocketPage` 没登录的样子）：图标、标题、一句话说明，底部是登录方式和（大陆版的）「我已阅读并同意」勾选，国际版换成隐私政策和用户协议的链接。不列积分、积分包、订阅、价格和「积分能用来」，免得把还没登录的人吓走。各处的登录入口（模型列表的「登录 Fish Pocket ›」、设置、首次使用、积分用完的 `FishPocketPage(topUp:)`）都落到这一页，登录后原地换成账号页或购买页。
 - **购买页的顺序**：订阅在最上面，积分包在它下面；进来时默认选中最便宜的订阅（Go），没有订阅在卖时选第一个积分包。订阅和积分包都不带角标。
 - **审核要求写在购买处**：订阅的名字、周期、价格写在每个档位和底部按钮上，按钮下面注明每月自动续费、可在 App Store 取消。订阅说明（自动续费、怎么取消）和「恢复购买 · 隐私政策 · 用户协议（EULA，用 Apple 的标准协议）」放在整页最底部（积分包、规则和账号卡片之后），完整显示，不要挪走或折叠。「恢复购买」在页底和账号卡片里各有一个。
 - **购买带 `appAccountToken`**（`/v1/me` 给的，按账号生成），服务端靠它认出还没兑换过的订阅属于谁。兑换和积分包走同一个接口，`Transaction.updates` 里的续期也照此兑换；服务端回 409 表示订阅属于别的账号，直接 finish，不再每次启动重试。
@@ -340,15 +350,16 @@ Fish Pocket 账号除了积分包，还卖自动续期订阅（`Models/FishPocke
 
 ## 永久删除会话：内置 dsh-session-delete
 
-DSH 只有归档，没有删除；DS Bot 删 Bot 时也只是把它的私聊归档。永久删除由内置的第三方插件 `@xrn1997/dsh-session-delete` 完成，和 ds-bot 一样锁在 `engine/plugins/ios-host/pins.json`（`builtin`）、首次启动自动开启。代码在 `Models/SessionDeletion.swift`。
+DSH 只有归档，没有删除；DS Bot 删 Bot、删群聊时也只是把会话归档、把记忆挪进 `memory/archive/`。会话的永久删除由内置的第三方插件 `@xrn1997/dsh-session-delete` 完成，和 ds-bot 一样锁在 `engine/plugins/ios-host/pins.json`（`builtin`）、首次启动自动开启。代码在 `Models/SessionDeletion.swift`。
 
 - **只用它的接口**：`POST /api/dsh-session-delete-api/apply`，先 `delete`（会话连同子智能体移进它的回收站），紧接着 `purge`（删掉会话目录、投影缓存、归档标记、工作区里的记录和别的会话没用到的图片）；`purge` 失败的用 `restore` 放回去，不留在回收站里。网页版里的删除入口和回收站是它自己的界面，原生不做回收站。
-- **入口**：「设置 → 已归档会话」每一行左滑和长按菜单里的「永久删除」，右上角「⋯ → 全部永久删除」；Bot 资料页的「删除这个 Bot」在 DS Bot 删完后，把它刚归档的私聊也永久删除（`BotModel.deleteBot`，删不掉的提示去已归档会话里删）。电脑上的会话不删。
-- **删什么由 App 定，插件给什么删什么**：只删用户自己的会话。Bot、群聊和它们较早的段不在已归档会话里删（DS Bot 的 `engine-archived-list` 不列的就不是用户的）；Bot 插件没开或没装时按 `KnownTeam` 排除，还在启动时一个都不删。运行中的不删，插件自己也拒绝（`sessiondelete/live`）。
-- **每次删除前的确认都带上 `SessionDeletion.warning`**：删了无法恢复、由 App 内置的第三方插件完成、DSH 以后升级可能和它不兼容。
+- **入口**：会话列表里长按一条会话、点开会话后点标题，菜单里「归档会话」旁边的「删除会话」（还没归档的会话，运行中的是灰的；确认页由 `ShellDialogs` 弹，删掉的会话正开着时回到列表，`AppModel.deleted`）；「设置 → 已归档会话」每一行左滑和长按菜单里的「永久删除」，右上角「⋯ → 全部永久删除」；Bot 资料页的「删除这个 Bot」、群聊资料页的「删除群聊」在 DS Bot 删完后，把它刚归档的会话也永久删除（`BotModel.deleteBot`、`deleteRoom`，删前删后各读一次 `engine-archived-list`，多出来的就是；群成员的会话 DS Bot 不等归档完就返回，所以再读几次，删不掉的提示去已归档会话里删）。电脑上的会话不删。
+- **删什么由 App 定，插件给什么删什么**：只删用户自己的会话。Bot、群聊和它们较早的段不在已归档会话里删（DS Bot 的 `engine-archived-list` 不列的就不是用户的）；「删除会话」只删会话列表里列着的（`SessionDeletion.ownListed`，和列表一样按 `teamSessionIds` 排除 Bot 的会话）；Bot 插件没开或没装时按 `KnownTeam` 排除，还在启动时一个都不删。运行中的不删，插件自己也拒绝（`sessiondelete/live`）。
+- **永久删除的入口都先弹 App 自己的确认页**（`Views/PermanentDeleteSheet.swift`，会话菜单里的「删除会话」、已归档会话的单条「永久删除」和「全部永久删除」、删 Bot、删群聊）：先写这次删掉什么，再是一块醒目的警示框（`SessionDeletion.warning`，警示图标加删除用的红色，深浅色都自己指定，第一句加粗），最后是「永久删除」「取消」。不用系统弹窗：弹窗里警示只是一行灰色小字。警示框的文字是用户审定的，一字不改：DSH 和 DS Bot 官方都不支持永久删除，由内置的第三方插件和 App 自己的代码完成，可能造成数据错误或冲突，升级后可能不兼容。界面上只写这些副作用，不写「不保证成功」「可能删不干净」这类否定功能本身的话；没删到的地方（见下面「记忆不删」「已知缺口」）只写在这份说明里。确认后等确认页完全收起再开始删（`onDismiss`）：删 Bot、删群聊的页面本身是弹出页，删完会关掉，iOS 17、18 上上面那层还在收起时关下面那层会关不掉。别的删除（Bot 的单条记忆、定时任务、Mini App 等）走官方接口或删的是 App 自己的数据，不用这个确认页。
 - **Agent 删不了会话**：它不给模型注册工具、skill 或提示，所以对老会话的缓存没有影响。`engine/test/session-delete.test.mjs` 记下了它注册的全部内容，一变就报错：先看新加了什么，有给模型的就在 `ios.patch.yml` 里关掉。
-- **升级 DSH 前先看它支不支持新版本**（它的 `engines.dsh` 现在是 `<0.3.0-0`）。升级 DSH 或它之后，在模拟器上删一个带子智能体和图片的会话、删一个 Bot，重启引擎后看会话列表、搜索、已归档、Bot 和群聊都正常，`sessions/` 和它的回收站里没有残留。
-- **已知缺口**：DS Bot 删 Bot 时挪进 `memory/archive/` 的记忆、`journal.jsonl` 里的原话、私人 Bot 的归档记录都不删；被删的 Bot 在群里说过的话留在群聊记录里（算群聊的），它发过的图片可能打不开；删除和清除之间 App 被杀掉，会话留在插件的回收站里，只有网页版看得到。
+- **升级 DSH 前先看它支不支持新版本**（它的 `engines.dsh` 现在是 `<0.3.0-0`）。升级 DSH、DS Bot 或它之后，在模拟器上删一个带子智能体和图片的会话、删一个有记忆的 Bot、删一个群聊，重启引擎后看会话列表、搜索、已归档、Bot 和群聊都正常，`sessions/` 和它的回收站里没有残留，记忆和 DS Bot 自己删时一样挪进了 `bot/memory/archive/`。
+- **记忆不删，照 DS Bot 自己的做法归档**：删 Bot、删群聊时，DS Bot 把记忆目录挪进 `memory/archive/`（Bot 是 `<id>-<时间>`，群是 `group-<id>-<时间>`），所有 Bot 共用的改动日志 `memory/journal.jsonl` 里也还留着这些记忆的历史，App 都不动。原因：要永久删除的是聊天记录；记忆在 Bot 和群聊的记忆页里可以一条条删（走 DS Bot 的接口）；DS Bot 没有永久删除记忆的接口，直接删、改它的内部文件没有官方支持，DS Bot 升级后容易出错。所以确认页上聊天记录写「永久删除」，记忆和定时任务写「移除」。
+- **已知缺口**：这次更新之前删的群聊、Agent 用工具删的群聊只归档，不走这里（会话在已归档会话里能删）；被删的 Bot 在群里说过的话留在群聊记录里（算群聊的），它发过的图片可能打不开；删除和清除之间 App 被杀掉，会话留在插件的回收站里，只有网页版看得到。私有 Bot 的封存记录（`privateArchives`）留着，让它的文件夹和记忆在它删掉后仍然不让别的 Bot 碰，用户在「团队设置 → 已删除的私有 Bot」里自己解除。DS Bot 的用量和协作记录（sqlite，只有元数据没有原话）不删。
 
 ## Bot 的内置形象
 
@@ -411,7 +422,7 @@ AI 可以像微信那样回一条语音：对话里是一个语音气泡，点�
 
 ## 首页布局：系统的自适应 Tab
 
-iOS 18 起，iPhone、iPhone Duo、iPad 共用一套系统 `TabView`，样式是 `sidebarAdaptable`（`MainView.tabLayout`）：「会话 · Bot · 活动 · 探索」四个 Tab（用户固定了一个 Mini App 时，它排在最后成为第五个，见 Mini Apps 一节），模型设置、设置和 Mini Apps 都是探索页的一页：模型设置和 Mini Apps 从页面最上面的「通用」「创作」两组进入（`ModelSettingsPage`、`MiniAppsPage`），设置从探索页右上角的齿轮进入（`SettingsView(pushed: true)`），窄屏在底部，宽屏由系统放到顶部或换成侧边栏，Duo 展开时是右侧的竖条。宽窄切换（Duo 开合、iPad 拖窗口）不换布局，Tab 保持不变。iOS 17 的 iPhone 用同样四个 Tab，只是换成旧写法（`TabView` 加 `.tabItem`，`MainView.phoneTabLayout`），Tab 栏始终在底部，页面和行为与 iOS 18 起的一致。iOS 17 的 iPad 仍是旧布局：常驻侧边栏，窄窗口是抽屉（`DrawerView` 的 `sidebar` 样式，`MainView.split` / `drawerLayout`）；旧写法的 Tab 栏在 iPad 上也只能放底部，所以没改。iPhone Duo 只有 iOS 27，不涉及旧版本。
+iOS 18 起，iPhone、iPhone Duo、iPad 共用一套系统 `TabView`，样式是 `sidebarAdaptable`（`MainView.tabLayout`）：「Bot · 会话 · 活动 · 探索」四个 Tab（Bot 排第一是用户定的；新装的 App 打开在 Bot，之后打开回到上次所在的 Bot 或会话页；用户固定了一个 Mini App 时，它排在最后成为第五个，见 Mini Apps 一节），模型设置、设置和 Mini Apps 都是探索页的一页：模型设置和 Mini Apps 从页面最上面的「通用」「创作」两组进入（`ModelSettingsPage`、`MiniAppsPage`），设置从探索页右上角的齿轮进入（`SettingsView(pushed: true)`），窄屏在底部，宽屏由系统放到顶部或换成侧边栏，Duo 展开时是右侧的竖条。宽窄切换（Duo 开合、iPad 拖窗口）不换布局，Tab 保持不变。iOS 17 的 iPhone 用同样四个 Tab，只是换成旧写法（`TabView` 加 `.tabItem`，`MainView.phoneTabLayout`），Tab 栏始终在底部，页面和行为与 iOS 18 起的一致。iOS 17 的 iPad 仍是旧布局：常驻侧边栏，窄窗口是抽屉（`DrawerView` 的 `sidebar` 样式，`MainView.split` / `drawerLayout`）；旧写法的 Tab 栏在 iPad 上也只能放底部，所以没改。iPhone Duo 只有 iOS 27，不涉及旧版本。
 
 - **iPhone 只支持竖屏**（`app/project.yml` 的 `UISupportedInterfaceOrientations`，iPad 四个方向照旧）。大屏 iPhone 横屏时会话 Tab 是分栏，会话页旁边的工作台在 iOS 26 起用的是系统的 inspector；切到别的 Tab 再转回竖屏，后台那个 inspector 在系统的转屏动画里被重排，App 闪退（`UISplitViewController internal inconsistency: unexpected column dimension for resizing`，栈里没有我们的代码）。横屏用得少，所以直接不支持。Duo 展开时系统不理会方向锁，照样会转，走长一点的路径（开过工作台、切过 Bot Tab、回过主屏）再转屏同样闪退，所以 Duo 上完全不用 inspector，工作台在会话旁边自己占一栏（`WorkbenchBeside` 的 `inspector`，和 iOS 26 以前的 iPad 同一套）。iPad 转屏、拖窄窗口按同样的长路径实测不会触发。不要再把 iPhone 横屏打开，要开先解决这个闪退。
 - **从一条会话换到另一条，导航栈不动，只换页里的内容。**会话 Tab 窄屏时推入的是固定的一页（`DrawerView.Route.conversation`），显示的是 `MainView.pushedSession`；在会话里点「新会话」（或分叉、从通知打开别的会话）只改 `pushedSession`，返回仍回到列表（`MainView.showInTabs`）。动导航栈的几种做法都试过，都不行：每条会话一页、把 `[旧会话]` 原地换成 `[新会话]`，真机上（iPhone 14 Pro Max、iOS 27.2.1）有时不重画，旧页面一直留着，像点了没反应；先推入新会话、再去掉下面的旧会话，去掉时系统会播一次返回动画，新页面闪出去又回来，不带动画则新页面被重建、空白一下；把下面那页换成列表的替身、返回后再清掉，清的那一步系统的栈没跟上，之后返回会落到空白页。会话页在会话已在列表里时，出现前就同步接上会话（`ConversationView.hold`），所以原地换内容时不会先空白一帧。
@@ -477,7 +488,7 @@ iOS 17、18 上，弹出页（sheet、全屏页）里的 `ShareLink` 会从窗�
 - 以后新增一种要在后台继续跑的东西，加进 `BackgroundWork.swift` 的清单和「活动」页的一节，不要在 `BackgroundKeeper` 里另开判断，否则页面上说的和实际保活对不上。新的一节也照「最近三项 + 全部 N 个」的做法，不要一项一行全铺开。
 - 以后加不需要保活的类别，照「等你处理」、浏览器、闹钟的做法在页面上单独一节，不进 `keepsAppAlive`。
 - **正在播放**（`NowPlaying`）：只列 Fish Pocket 自己让「音乐」App 放的歌：本机能力里的放歌（Agent 和 Mini App 走的都是它，`caps_music.m`、`MusicCatalogProvider.swift`）成功后发 `DshMusicStarted`，从那时起「音乐」App 在放的就算我们的（记在 UserDefaults 的 `dsh.nowPlaying.ours`），用户自己在别处放的不列。在「活动」页单独一节；正在放时「活动」Tab 的图标换成方框里三根音量条（`fp.todo.playing`，暂停时换回对勾）。不在 Tab 栏上方另放一条播放栏（`tabViewBottomAccessory`）：聊天页里输入框、播放栏、Tab 栏叠三层太占地方，用户不要。点开是一张原生详情页（`NowPlayingSheet`：封面、进度、上一首、播放暂停、下一首、在「音乐」中打开），左滑或详情页底部的「不在 App 里显示」只是不再列出，不停音乐。歌由系统播放，不进 `keepsAppAlive`。Debug 版用 `-dshNowPlayingDemo YES` 显示一首演示的歌。
-- **「后台保活」三个开关**（用户定的，`KeepAliveSection`，只在设置里）：「仅在有未完成任务或计划时」（`backgroundKeepAliveOnDemand`，默认开）管什么时候保活，关掉就是没事也一直放静音音频；「静音音频」（沿用最早的 `backgroundKeepAlive`，默认开）管用什么办法，关掉前先确认，它关着时第一个开关变灰；「任务续跑」（iOS 26 起）照旧，它本来就只为离开时还在跑的会话提交。「活动」页顶上的状态卡按同样的规则说会不会保持运行。不要再合成一个开关。
+- **「后台保活」三个开关**（用户定的，`KeepAliveSection`，只在设置里）：「仅在有未完成任务或计划时」（`backgroundKeepAliveOnDemand`，默认关）管什么时候保活，关着就是没事也一直放静音音频，打开后只在「活动」里有要引擎跑的事时放；「静音音频」（沿用最早的 `backgroundKeepAlive`，默认开）管用什么办法，关掉前先确认，它关着时第一个开关变灰；「任务续跑」（iOS 26 起，`continuedProcessing`，默认开）只为离开时还在跑的会话提交。几个默认值写在 `BackgroundKeeper`（`onDemandDefault`、`continuedDefault`），页面和保活逻辑都读它，不要在别处另写。「活动」页顶上的状态卡按同样的规则说会不会保持运行。不要再合成一个开关。
 - 连着聊天软件时，「后台保活」的说明里写明它们要 App 保持运行才收得到消息，关「静音音频」前的确认里也点名提醒（`chatAppsNote`、`chatAppsOffWarning`）。
 - 后台挂起只能在真机上看准，模拟器不按真机的规矩挂起 App。Debug 版把保活的每一步写进文档目录的 `keepalive-diagnostics.log`（用 `devicectl device copy from --domain-type appDataContainer` 取），在后台时每 10 秒一行 `awake`，行间的长空档就是被挂起的时间。真机上不方便造真实任务时，用启动参数 `-dshKeepAliveProbe "<离开后几秒>,<持续几秒>"` 代替「活动」清单（`0,0` 表示一直没事），比如 `15,60` 专门验证「离开时没事、宽限期内来了事、在后台补开音频」这条路径。用 `devicectl device process launch … com.wsw.dsh-ios -- -dshKeepAliveProbe 15,60` 启动，App 的参数前要有 `--`；每次启动日志先记一行 `launched pid=… probe=…`，据此分清是哪一次启动。真机可能同时被别的会话装包测试，装包会结束正在测的 App，日志里突然断掉先看是不是这个。
 
@@ -491,14 +502,16 @@ iOS 17、18 上，弹出页（sheet、全屏页）里的 `ShareLink` 会从窗�
 - 只对 Bot 生效的，才只放在 Bot 的页面里。
 - 判断依据是它在引擎里怎么挂载：挂在引擎上的（像连接器）对所有会话生效；只注入 Bot 会话的（像给某个 Bot 的能力）只对 Bot 生效。拿不准就实测：在普通会话和 Bot 聊天里各让 Agent 列一次可用工具。
 
-## Bot 连接器的图标和说明
+## 连接器清单：服务端下发
 
-连接器页面（`app/DshIOS/Views/BotConnectors.swift`）里每个服务的图标、品牌色和一句中文说明，都在 `ConnectorBrand.looks` 这张表里，按 ds-bot 接口返回的连接器 id 查。接口本身不带图标，说明也只有英文。
+连接器页（`app/DshIOS/Views/BotConnectors.swift`）列哪些服务、按什么顺序和分类、每个的名字、说明、品牌色和图标，全由 Fish Pocket 服务的 `GET /v1/connectors` 决定（`Core/ConnectorList.swift`，按 `x-client-bundle` 给每个 App 自己的清单）。上新、下架、改说明都在服务端改，不用发版；App 里不再写哪个连接器长什么样。
 
-- **图标取自 [Simple Icons](https://github.com/simple-icons/simple-icons)（CC0）**，不取自 ds-bot 的网页版。SVG 放在 `app/DshIOS/Assets.xcassets/Connectors/<id>.imageset`，模板渲染，由代码按品牌色上底色。Simple Icons 里没有的品牌（有些是品牌方要求下架的），表里不填图标，显示成品牌色加名字首字母。
-- **ds-bot 新增了连接器时**，在表里补一行，否则它显示成通用的拼图块、说明是英文。新的中文说明要照「文案翻译」的步骤补齐各语言。
-- **导入一个新图标**：从 Simple Icons 的 npm 包里取 `icons/<名字>.svg` 的那一条路径，写成 24×24 的单路径 SVG，配一个模板渲染的 `Contents.json`（照现有的抄）；品牌色在它的 `data/simple-icons.json` 里。只读这两处的数据，不要运行包里的脚本。换了 Simple Icons 的版本，记得改 `THIRD_PARTY_NOTICES.md` 里的版本号。
-- 近乎纯黑的品牌色（GitHub、Notion、Vercel）在深色模式下会自动反成白底黑标，不用单独处理。
+- **缓存**：`ConnectorCatalog` 在连接器页打开时、探索页出现和回到前台时（十分钟最多一次）读一次，读到的存在 Application Support 的 `connector-catalog.json`，下次启动先用它。从没读到过时（新装没网、没带服务地址的构建）用随包带的那份：`app/DshIOS/Connectors/connectors-cn.json`、`connectors-global.json`，就是服务端当时给大陆版、国际版的回答。**发版前跑一次 `scripts/update-connector-seeds.sh`** 同步这两份，不同步也只影响从没连上过服务的人。
+- **两种条目**：DS Bot 自带的连接器（按 DS Bot 的 id，连接走它原来的流程；这个 DS Bot 没有的 id 不显示），和服务端选的远程 MCP 服务（带 `mcp`：地址和登录方式 `oauth`、`key`、`none`）。后一种在用户点「连接」前是一个占位行（`listed`），点了才用 DS Bot 的 `connector-add` 加成用户的连接器（OAuth 的接着 `connector-connect`），之后按地址认回清单里那一条（DS Bot 把加的连接器的地址放在 `about` 里），照清单的样子显示；断开就是移除，回到占位行。
+- **清单外的照常显示**：用户自己加的连接器，和已经连上、后来被清单拿掉的，照样列出来、能用、能断开；没连过又不在清单里的不显示。显示不了图标和说明的（清单里没有）用 DS Bot 给的英文名字和说明、拼图块图标。
+- **只管这一页**：Agent 用的 `connectors` 命令（`ConnectorsSync`）、Agent 和 Bot 发起的连接卡片照旧按 DS Bot 的连接器走，卡片上的名字和图标用清单里的。
+- **图标**是 24×24 单一路径的 SVG 路径数据（Simple Icons，CC0），App 自己解析成路径画（`Core/SVGPath.swift`，支持 SVG 的全部路径命令），按品牌色上底色；没有图标的显示品牌色加名字首字母。近乎纯黑的品牌色在深色模式下自动反成白底黑标。`scripts/test-swift-units.sh` 的 `ConnectorListTests` 把随包清单里的每个图标都解析一遍，查它画在 24×24 里。
+- 服务端那边怎么加条目、文字要哪几种语言，写在后端的 API 说明里。
 
 ## 导出 Bot
 
@@ -528,3 +541,23 @@ App 不内置图片，设置页里「微信交流群」一行是个链接，在�
 - 显不显示由 Fish Pocket 服务决定：`GET /v1/app/options` 返回 `{shop}`，App 在探索页出现和回到前台时读一次，记在 UserDefaults 里（`FishPocketAccount.shopEntry`）。不带服务地址的构建永远不显示。
 - 另外只在简体中文界面显示（`AppLinks.shopsHere`），所以这一行的文案用 `Text(verbatim:)` 直接写中文，不进 `Localizable.xcstrings`。
 - 卖什么、在哪些平台开店都写在官网页面上，改了不用发版。官网的 `/shop/` 路径不能改，已经装好的 App 都写死了它。
+
+## 操控手机的入口：服务端开关
+
+「探索」页「扩展智能体」里的「操控手机」（iCTRL，`PhoneControlView`）和 iOS 17 的 iPad 侧边栏那一行（`DrawerView.phoneControlRow`），显不显示由 Fish Pocket 服务决定：`GET /v1/app/options` 的 `phoneControl`，App 在探索页、iOS 17 iPad 的侧边栏出现和回到前台时读一次，记在 UserDefaults 里（`FishPocketAccount.phoneControlEntry`）。和实物小店相反，它默认显示：没有这个字段（老服务端）、不带服务地址的构建、第一次打开还没读到时都显示，只有服务端明确给 `false` 才藏。
+
+- 只藏入口，不动功能：Agent 照样能用 iCTRL 操控其他 App（`phone-control` 那份 skill 不变），`-dshOpen phonecontrol` 照样能打开这一页。
+- 以后再加别的入口通向这一页，同样看 `phoneControlEntry`。
+
+## 服务端公告
+
+大陆版打开 App、回到前台时读 `GET /v1/app/options` 的 `notice`（`id`、`title`、`body`，可选 `url`），有就在「新功能」、绑定手机号之后弹一次（`AppNoticeSheet`），按 `id` 记住看过的，同一条不再弹；没有这个字段时什么都不显示。文字是服务端写的，原样显示、不翻译。Debug 版用 `-dshOpen notice` 看一条演示公告。
+
+## 未成年人模式
+
+大陆版的未成年人模式（`Wellbeing/`）锁的是整个 App：每天的时长、22:00 到 6:00 的夜间（监护人可以放开）。开关、监护人密码、首次选的年龄和近几天的用时存在 Keychain 里，删 App 重装还在，不会因此多出当天的时长；忘记密码要设备本人验证（面容 ID 或锁屏密码）才能重设。Debug 版用启动参数 `-dshResetAge YES` 连同 Keychain 里的一起清掉年龄和未成年人模式，配合 `-dshConsent ask`，同意页会重新问年龄。
+
+- **以后新加能浏览网页、打开外部链接、进网页版、装插件、连聊天软件的入口，未成年人模式下都要监护人密码**：整页用 `.guardianLocked(_:close:)`，单个操作用 `await GuardianPrompt.ask(_:)`。输对一次，10 分钟内别处不再问。
+- 连着的聊天软件在未成年人模式下由 `MinorChats` 用 DS Bot 的 `im-update` 暂停，关掉未成年人模式时恢复原来开着的。
+- **告诉模型的那一句跟着开关走，只在变的时候进历史**（`engine/plugins/ios-host/bot-care.mjs`）：打开时 Bot 和普通会话的运行时上下文里多一句「用户是未成年人」，关掉时，上一份快照里有这句的会话改成一句「未成年人模式已关闭，之前的说明不再适用」，不然模型只看到那句话没了，会一直当用户是未成年人。DSH 只在快照文字变了时才往历史里追加，所以每次开关各进一次，之后不再重复；从没被告知过的会话什么都不加。
+- 风险提醒（求助卡片出现过）只记时间、在哪和哪一类，不记聊天内容，只存在本机，监护人在未成年人模式页里看。

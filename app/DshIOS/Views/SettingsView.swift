@@ -134,10 +134,16 @@ private struct SettingsList: View {
                 }
             }
 
-            // Bots, minor mode and the help lines (`Wellbeing`), in the mainland edition.
-            if Wellbeing.applies {
+            // Bots, minor mode and the help lines (`Wellbeing`), and what the user can do about their
+            // personal information, in the mainland edition.
+            if Wellbeing.applies || PrivacyConsent.applies {
                 Section {
-                    NavigationLink { WellbeingPage() } label: { row("安全使用", "checkmark.shield", Wellbeing.shared.minorOn ? String(localized: "未成年人模式") : "") }
+                    if Wellbeing.applies {
+                        NavigationLink { WellbeingPage() } label: { row("安全使用", "checkmark.shield", Wellbeing.shared.minorOn ? String(localized: "未成年人模式") : "") }
+                    }
+                    if PrivacyConsent.applies {
+                        NavigationLink { PersonalInfoPage() } label: { row("个人信息与权利", "person.text.rectangle") }
+                    }
                 }
             }
 
@@ -227,15 +233,15 @@ private struct AdvancedSettingsPage: View {
                     NavigationLink("配置文件") { ConfigDocumentView() }
                 }
                 NavigationLink("引擎日志") { EngineLogView(file: engine.logFile) }
-                Button("网页版") { showWeb = true }
+                Button("DeepSeek 官方网页") { showWeb = true }
             } footer: {
-                Text("网页版用于只有网页界面的插件，设置与这里共用同一份配置。")
+                Text("DeepSeek 官方网页用于只有网页界面的插件，设置与这里共用同一份配置。")
             }
         }
         .sheet(isPresented: $showCordis) { CordisPanelView(currentSession: nil) }
         .navigationTitle("高级")
         .navigationBarTitleDisplayMode(.inline)
-        .fullScreenCover(isPresented: $showWeb) { WebFallbackView() }
+        .fullScreenCover(isPresented: $showWeb) { WebFallbackView().guardianLocked("未成年人模式下，打开 DeepSeek 官方网页要监护人输入密码。") { showWeb = false } }
     }
 }
 
@@ -394,7 +400,7 @@ private struct AllSettingsPage: View {
                     }
                 }
             } footer: {
-                Text("这些设置和网页版、桌面版共用同一份配置。")
+                Text("这些设置和 DeepSeek 官方网页、桌面版共用同一份配置。")
             }
         }
         .navigationTitle("全部设置")
@@ -676,7 +682,7 @@ struct SupportLinksSection: View {
                 }
             }
             // 国际版 is a row of the 探索 tab elsewhere (see there).
-            if GlobalEditionOffer.shared.applies, let page = AppStoreApp.globalPage {
+            if GlobalEditionOffer.listed, let page = AppStoreApp.globalPage {
                 Link(destination: page) {
                     LabeledContent {
                         Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
@@ -702,6 +708,7 @@ struct SupportLinksSection: View {
         } footer: {
             SupportLink.footer
         }
+        .guardsWebLinks()
         .task { await app.fishPocket.loadAppOptions() }
     }
 }

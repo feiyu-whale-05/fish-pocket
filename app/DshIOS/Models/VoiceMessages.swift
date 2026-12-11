@@ -271,8 +271,6 @@ final class VoiceMessagePlayer {
         } catch {
             guard !Task.isCancelled, current == id else { return }
             stop()
-            // Held back for real-name verification: the app has explained already.
-            if error as? CallError == .realNameRequired { return }
             onError?(String(localized: "语音消息播放失败：\(error.localizedDescription)"))
         }
     }

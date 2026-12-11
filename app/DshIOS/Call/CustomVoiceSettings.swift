@@ -9,6 +9,7 @@ struct CustomVoiceSection: View {
     /// What the sample line says it is for.
     var purpose: VoicePreview.Purpose = .call
     let select: (CallVoice) -> Void
+    @Environment(AppModel.self) private var app
     @State private var custom = CustomVoices.shared
     @State private var speech = VolcSpeech.shared
     @State private var renaming: CallVoice?
@@ -59,7 +60,14 @@ struct CustomVoiceSection: View {
         .alert("改名", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { voice in
             TextField("名字", text: $name)
             Button("取消", role: .cancel) {}
-            Button("保存") { custom.rename(voice.id, to: name) }
+            Button("保存") {
+                let name = name
+                Task {
+                    // Checked first, signed in first (mainland edition).
+                    guard await NameCheck.approve([(.voiceName, name)], scene: .customVoiceRename, app: app) else { return }
+                    custom.rename(voice.id, to: name)
+                }
+            }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
@@ -72,6 +80,7 @@ struct CustomVoiceEditorPage: View {
     let purpose: VoicePreview.Purpose
     /// The voice saved: picked where the list is.
     let added: (CallVoice) -> Void
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var preview = VoicePreview.shared
     @State private var name = ""
@@ -232,9 +241,13 @@ struct CustomVoiceEditorPage: View {
 
     private func save() {
         guard verified, let draft else { return }
-        Haptics.success()
-        CustomVoices.shared.add(draft)
-        added(draft)
-        dismiss()
+        Task {
+            // A name of its own is checked first, signed in first (mainland edition).
+            guard await NameCheck.approve([(.voiceName, name)], scene: .customVoiceAdd, app: app) else { return }
+            Haptics.success()
+            CustomVoices.shared.add(draft)
+            added(draft)
+            dismiss()
+        }
     }
 }

@@ -147,7 +147,7 @@ final class FishPocketAccount {
     /// A friend's code typed while signing in, entered for the account once it is in.
     var signInInviteCode = ""
     /// The box under the sign-in buttons agreeing to the user agreement and the privacy policy:
-    /// unticked each time signing in is offered, and the mainland edition signs in only once it is ticked.
+    /// unticked each time the account signs out, and the mainland edition signs in only once it is ticked.
     var signInAgreed = false
     /// Signing in waits for the box above.
     var signInConsentMissing: Bool { Edition.isMainland && !signInAgreed }
@@ -211,6 +211,14 @@ final class FishPocketAccount {
                     where error.status == 401 || error.code == "account_deleted" || error.code == FishPocketError.suspended {
             return try await http.send(method, path, body: body)
         }
+    }
+
+    /// A call only an account may make (a content report): sent with the account, never without.
+    func sendSignedIn(_ method: String, _ path: String, body: JSON? = nil) async throws -> JSON {
+        guard signedIn else {
+            throw FishPocketError(status: 401, code: "signed_out", message: String(localized: "请先登录 Fish Pocket 账号。"))
+        }
+        return try await authorized(method, path, body: body)
     }
 
     // MARK: Start
@@ -301,7 +309,6 @@ final class FishPocketAccount {
         // account stays signed in.
         let code = FishPocketInvites.normalize(signInInviteCode)
         signInInviteCode = ""
-        signInAgreed = false
         if offersInviteAtSignIn, !code.isEmpty { Task { await redeemAtSignIn(code) } }
         // Purchases made before signing in are credited now.
         for await unfinished in Transaction.unfinished { await handle(unfinished) }
@@ -364,22 +371,6 @@ final class FishPocketAccount {
     }
 
     // MARK: Phone number
-
-    private static let realNameKey = "fishPocketRealName"
-
-    /// Verified by real name, as the mainland edition asks before making speech on the user's own
-    /// key (`VolcSpeech.synthesisAllowed`): signed in, with a phone number on the account. An
-    /// account not read yet since launch is read first; one that cannot be read now counts as it
-    /// last read on this device, as the engine lets a key through that passed before while the
-    /// service is out of reach.
-    func realNameVerified() async -> Bool {
-        guard signedIn else { return false }
-        if user == nil { await refresh() }
-        guard let user else { return UserDefaults.standard.bool(forKey: Self.realNameKey) }
-        let verified = user.phoneMasked != nil
-        UserDefaults.standard.set(verified, forKey: Self.realNameKey)
-        return verified
-    }
 
     /// Whether this account shows its phone number with a way to bind or change it: the mainland
     /// edition, for accounts signed in some other way than with a number.
@@ -539,6 +530,8 @@ final class FishPocketAccount {
         VolcSpeech.shared.reloadFishPocketKey()
         onRuntimeKeyChange?()
         signedIn = false
+        // Ticked again for the next sign-in, not while the page signed in on is still closing.
+        signInAgreed = false
         user = nil
         balance = nil
         expiring = nil
@@ -552,7 +545,6 @@ final class FishPocketAccount {
         phoneRequired = false
         phonePrompt = false
         UserDefaults.standard.removeObject(forKey: Self.runtimeKeyVersionKey)
-        UserDefaults.standard.removeObject(forKey: Self.realNameKey)
         _ = try? await engine.call("credentials/unset", ["ref": .string(FishPocketAPI.runtimeKeyRef)])
     }
 
@@ -644,6 +636,12 @@ final class FishPocketAccount {
     private(set) var shopEntry = UserDefaults.standard.bool(forKey: FishPocketAccount.shopEntryKey)
     private static let shopEntryKey = "fishPocketShopEntry"
 
+    /// Whether 操控手机 (iCTRL) has its row on the 探索 tab and in the iPad sidebar before iOS 18. The
+    /// service decides (`phoneControl` in `GET /v1/app/options`); shown unless it says no, so builds
+    /// without the service, older services and the first launch before the answer keep the row.
+    private(set) var phoneControlEntry = UserDefaults.standard.object(forKey: FishPocketAccount.phoneControlEntryKey) as? Bool ?? true
+    private static let phoneControlEntryKey = "fishPocketPhoneControlEntry"
+
     /// The filing details 关于 shows, and the address complaints go to: the service sends them to the
     /// mainland edition only (by the bundle each call names), so a number is added or changed without an
     /// update. Remembered, so 关于 has them offline; nil until the service has sent them.
@@ -651,6 +649,22 @@ final class FishPocketAccount {
     private(set) var complaints = FishPocketAccount.remembered(AppComplaints.self, FishPocketAccount.complaintsKey)
     private static let filingsKey = "fishPocketFilings"
     private static let complaintsKey = "fishPocketComplaints"
+
+    /// The service's notice, while it sends one; shown once (`takeNotice`). The mainland edition only.
+    private(set) var notice: AppNotice?
+    /// The notices already shown, newest last, so each comes up once however often it is sent.
+    private static let noticesSeenKey = "fishPocketNoticesSeen"
+
+    /// The notice to put up now, marked as shown the moment it is taken: closed, swiped away or the
+    /// app killed, it does not come back.
+    func takeNotice() -> AppNotice? {
+        guard Edition.isMainland, let notice else { return nil }
+        var seen = UserDefaults.standard.stringArray(forKey: Self.noticesSeenKey) ?? []
+        guard !seen.contains(notice.id) else { return nil }
+        seen.append(notice.id)
+        UserDefaults.standard.set(Array(seen.suffix(50)), forKey: Self.noticesSeenKey)
+        return notice
+    }
 
     func loadAppOptions() async {
         let reply: JSON
@@ -665,6 +679,11 @@ final class FishPocketAccount {
             shopEntry = shop
             UserDefaults.standard.set(shop, forKey: Self.shopEntryKey)
         }
+        let phoneControl = reply["phoneControl"].bool ?? true
+        if phoneControl != phoneControlEntry {
+            phoneControlEntry = phoneControl
+            UserDefaults.standard.set(phoneControl, forKey: Self.phoneControlEntryKey)
+        }
         let filings = AppFilings(reply["filings"])
         if filings != self.filings {
             self.filings = filings
@@ -675,6 +694,8 @@ final class FishPocketAccount {
             self.complaints = complaints
             Self.remember(complaints, Self.complaintsKey)
         }
+        let notice = AppNotice(reply["notice"])
+        if notice != self.notice { self.notice = notice }
     }
 
     private static func remembered<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
@@ -872,4 +893,30 @@ struct AppFilings: Codable, Equatable {
 /// Where complaints and reports can be sent besides the app's own 举报.
 struct AppComplaints: Codable, Equatable {
     let email: String
+}
+
+/// A notice the service puts before everyone once (`notice` in `GET /v1/app/options`): an id the
+/// app remembers having shown, a title, the text and, if there is more to read, a link.
+struct AppNotice: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let body: String
+    let url: URL?
+
+    init(id: String, title: String, body: String, url: URL?) {
+        self.id = id
+        self.title = title
+        self.body = body
+        self.url = url
+    }
+
+    /// Nothing without an id and something to say; a link that is not http(s) is left out.
+    init?(_ json: JSON) {
+        guard let id = json["id"].string?.trimmingCharacters(in: .whitespaces), !id.isEmpty else { return nil }
+        let title = json["title"].string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let body = json["body"].string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !title.isEmpty || !body.isEmpty else { return nil }
+        self.init(id: id, title: title, body: body,
+                  url: json["url"].string.flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil })
+    }
 }

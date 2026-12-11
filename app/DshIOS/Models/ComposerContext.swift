@@ -315,7 +315,7 @@ final class ComposerContext {
         switch id {
         case "deepseek-account": String(localized: "DeepSeek 账号")
         case FishPocketAPI.provider: String(localized: "Fish Pocket 账号")
-        default: name ?? id
+        default: Edition.providerName(id) ?? name ?? id
         }
     }
 

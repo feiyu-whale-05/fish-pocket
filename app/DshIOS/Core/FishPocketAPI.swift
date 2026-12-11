@@ -66,12 +66,12 @@ struct FishPocketError: LocalizedError {
 struct FishPocketHTTP: Sendable {
     let base: URL
 
-    func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: JSON? = nil, bearer: String? = nil) async throws -> JSON {
+    func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: JSON? = nil, bearer: String? = nil, timeout: TimeInterval = 30) async throws -> JSON {
         var url = base.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 30
+        request.timeoutInterval = timeout
         // Every answer is current state (a balance, a takedown list): never one kept from before.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json", forHTTPHeaderField: "accept")

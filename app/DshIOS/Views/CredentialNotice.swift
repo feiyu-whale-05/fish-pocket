@@ -66,15 +66,16 @@ struct CredentialNotice: View {
                 case (.missing, nil):
                     EmptyView()
                 case (.missing, false?):
-                    card("需要先登录或添加 API Key", app.fishPocket.available
-                        ? "登录 DeepSeek 或 Fish Pocket 账号，或者添加 API Key，就能开始对话。"
-                        : "登录 DeepSeek 账号，或添加一个 API Key，就能开始对话。") {
-                        Button("添加 API Key") { app.requestCredentials(keyStep) }
-                            .buttonStyle(.capsule(.outline, height: 36))
-                        Button("登录 DeepSeek") { app.requestCredentials(.signIn) }
+                    card("需要先登录或添加 API Key", missingDetail) {
+                        // The official route's key is DeepSeek's: say so, on a row of its own.
+                        Button(keyStep == .officialKey ? "添加 DeepSeek API Key" : "添加 API Key") { app.requestCredentials(keyStep) }
                             .buttonStyle(.capsule(.outline, height: 36))
                     } below: {
-                        if app.fishPocket.available { fishPocketButton }
+                        HStack(spacing: 8) {
+                            Button("登录 DeepSeek") { app.requestCredentials(.signIn) }
+                                .buttonStyle(.capsule(.outline, height: 36))
+                            if app.fishPocket.available { fishPocketButton }
+                        }
                     }
                 case (.missing, true?):
                     card("已经配置好了", "把刚才的消息重新发送一次。") { resendButton }
@@ -94,6 +95,15 @@ struct CredentialNotice: View {
         .task(id: "\(app.revision("llm/adapters-updated", "settings/document-updated", "credentials/record-updated", "credentials/reference-updated"))-\(app.account.signedIn)-\(app.fishPocket.signedIn)") {
             guard problem == .missing else { return }
             ready = await app.onboardingReadiness() == .ready
+        }
+    }
+
+    private var missingDetail: LocalizedStringKey {
+        switch (keyStep == .officialKey, app.fishPocket.available) {
+        case (true, true): "登录 DeepSeek 或 Fish Pocket 账号，或者添加 DeepSeek API Key，就能开始对话。"
+        case (true, false): "登录 DeepSeek 账号，或添加一个 DeepSeek API Key，就能开始对话。"
+        case (false, true): "登录 DeepSeek 或 Fish Pocket 账号，或者添加 API Key，就能开始对话。"
+        case (false, false): "登录 DeepSeek 账号，或添加一个 API Key，就能开始对话。"
         }
     }
 

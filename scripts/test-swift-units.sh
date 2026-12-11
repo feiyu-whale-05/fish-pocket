@@ -22,6 +22,7 @@ run_objc() {
 
 run BrowserOwnershipTests app/DshIOS/Browser/BrowserOwnership.swift
 run FishPocketBillingTests app/DshIOS/Core/JSON.swift app/DshIOS/Models/FishPocketBilling.swift
+run ConnectorListTests app/DshIOS/Core/JSON.swift app/DshIOS/Core/SVGPath.swift app/DshIOS/Core/ConnectorList.swift
 run BrowserPreviewSettingTests app/DshIOS/Browser/BrowserPreviewSetting.swift
 run GroupMembersTests app/DshIOS/Browser/GroupMembers.swift
 run OutputCutTests app/DshIOS/Core/OutputCut.swift
@@ -33,5 +34,6 @@ run DeviceOutcomeTests app/DshIOS/Core/JSON.swift app/DshIOS/Models/DeviceOutcom
 run ZipAppendTests app/DshIOS/Core/ZipAppend.swift
 run MarkdownListTests app/DshIOS/Core/MarkdownList.swift
 run MarkdownTableTests app/DshIOS/Core/MarkdownTable.swift
-run AIMarkTextTests app/DshIOS/Core/AIMarkText.swift
+run NameCheckTests app/DshIOS/Core/NameCheck.swift
+run AvatarCheckTests app/DshIOS/Core/NameCheck.swift app/DshIOS/Core/AvatarCheck.swift
 TZ=America/New_York run_objc AlarmDateTests native/ios-native/caps_alarm.m

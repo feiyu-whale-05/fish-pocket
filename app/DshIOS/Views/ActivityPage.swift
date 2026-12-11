@@ -23,7 +23,7 @@ struct ActivityPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 静音音频 and 仅在有未完成任务或计划时, for the top card (`KeepAliveSection` in 设置 sets them).
     @AppStorage(BackgroundKeeper.enabledKey) private var keepAlive = true
-    @AppStorage(BackgroundKeeper.onDemandKey) private var onDemand = true
+    @AppStorage(BackgroundKeeper.onDemandKey) private var onDemand = BackgroundKeeper.onDemandDefault
     @State private var stopping: JobRow?
     @State private var output: JobRow?
     @State private var catalog = ScheduleCatalog()
@@ -61,6 +61,8 @@ struct ActivityPage: View {
                 NavigationLink { MiniAppsPage() } label: { more(Text("全部 Mini Apps")) }
             } header: {
                 Text(MiniAppsPage.tabTitle)
+            } footer: {
+                ActivityMiniApps.ExamplesNote()
             }
 
             if !backgroundApps.isEmpty {
@@ -550,21 +552,39 @@ private struct JobLine: View {
     }
 }
 
-/// Every background job the page would list, newest first; a search field once there are many.
-/// The Mini Apps as a row of their icons, the person's own first and the newest first among
-/// them, then the examples: a tap opens one. Last, a tile to have the agent make another.
+/// The Mini Apps as a row of their icons: the person's own, the newest first; only while they
+/// have none of their own, the examples, which the section's footer then says they are. A tap
+/// opens one. Last, a tile to have the agent make another.
 private struct ActivityMiniApps: View {
     @State private var store = MiniAppStore.shared
 
-    var body: some View {
+    /// What the row shows: the person's own, or while there are none, the examples.
+    @MainActor
+    private static func shown(_ store: MiniAppStore) -> (apps: [MiniApp], examples: Bool) {
         let examples = MiniAppExamples.ids
         let mine = store.apps.filter { !examples.contains($0.id) }
+        guard mine.isEmpty else { return (mine, false) }
         let samples = MiniAppExamples.Kind.allCases.flatMap { kind in
             store.apps.filter { examples.contains($0.id) && MiniAppExamples.kind(of: $0.id) == kind }
         }
+        return (samples, !samples.isEmpty)
+    }
+
+    /// Under the row while it shows the examples.
+    struct ExamplesNote: View {
+        @State private var store = MiniAppStore.shared
+
+        var body: some View {
+            if ActivityMiniApps.shown(store).examples {
+                Text("这些是示例，可能随版本更新或下架。点「新建」，让 Agent 做一个你自己的。")
+            }
+        }
+    }
+
+    var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
-                ForEach(mine + samples) { app in
+                ForEach(Self.shown(store).apps) { app in
                     Button {
                         Haptics.tap()
                         MiniAppPresenter.open(app.id)
@@ -663,6 +683,7 @@ private struct ActivityBackgroundApps: View {
     }
 }
 
+/// Every background job the page would list, newest first; a search field once there are many.
 private struct ActivityJobs: View {
     let jobs: ShownJobs
     let open: (RunningWork.Place) -> Void

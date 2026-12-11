@@ -80,6 +80,14 @@ struct Toast: Identifiable, Equatable {
 }
 
 /// `workspace/session-active`: archiving waits for the user to stop the listed work.
+/// 删除会话 from a conversation's menus (its row's long press, its title): asked with the sheet that
+/// asks before every deletion for good (`ShellDialogs`, `PermanentDeleteSheet`).
+struct SessionDeleteRequest: Identifiable {
+    let sessionId: String
+    let title: String
+    var id: String { sessionId }
+}
+
 struct ArchiveRequest: Identifiable {
     let sessionId: String
     let title: String
@@ -130,6 +138,9 @@ final class AppModel {
     var workspaces: [Workspace] { allWorkspaces }
     private(set) var pinned: [String] = []
     private(set) var archived: Set<String> = []
+    /// Conversations deleted for good since launch: the one on screen among them is left, as an
+    /// archived one is.
+    private(set) var deleted: Set<String> = []
     private(set) var sessions: [String: SessionSummary] = [:]
     /// `sessions` as the session lists read it (`sessions(in:)`). The lists are rebuilt whole from
     /// it, so it is kept apart: a session starting or stopping reaches it with the next read of the
@@ -155,6 +166,7 @@ final class AppModel {
     private(set) var supportMoment = 0
     /// Shell dialogs the root view presents.
     var archiveRequest: ArchiveRequest?
+    var deleteRequest: SessionDeleteRequest?
     var renameRequest: RenameRequest?
     var newSessionRequest: NewSessionRequest?
     /// New conversations on their way (`MainView.newConversation`), from the tap until the page
@@ -256,16 +268,6 @@ final class AppModel {
         VolcSpeech.shared.onRuntimeKeyRefused = { [weak self] in
             Task { await self?.fishPocket.repairRuntimeKey() }
         }
-        // The mainland edition: speech on the user's own key waits for real-name verification.
-        VolcSpeech.shared.realNameVerified = { [weak self] in await self?.fishPocket.realNameVerified() ?? false }
-        VolcSpeech.shared.onRealNameRequired = { [weak self] in
-            guard let self else { return }
-            presentRealNameAlert(
-                signedIn: fishPocket.signedIn,
-                signIn: { [weak self] in self?.requestCredentials(.fishPocket) },
-                bind: { [weak self] in self?.fishPocket.phonePrompt = true }
-            )
-        }
         fishPocket.onRuntimeKeyChange = { [weak self] in
             guard let self else { return }
             Task { await FishPocketImageGen.sync(in: self.settings) }
@@ -298,6 +300,7 @@ final class AppModel {
             followMiniAppBackground()
             VoiceMessageSync.shared.attach(self)
             ConnectorsSync.shared.attach(self)
+            MinorChats.shared.attach(self)
             // Off screen the list keeps following the engine's events; the keeper only needs to
             // hear what is running now and then.
             BackgroundKeeper.shared.attach { [weak self] in self?.reportRunning() }
@@ -617,6 +620,7 @@ final class AppModel {
             DraftStore.shared.write(nil, for: id)
         }
         localSessions.forget(gone)
+        deleted.formUnion(gone)
         syncListed()
     }
 

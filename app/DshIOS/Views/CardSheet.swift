@@ -311,5 +311,7 @@ private struct CardRoot<Card: View>: View {
             .environment(\.browserPreviewRoom, environment.browserPreviewRoom)
             .environment(\.systemLists, environment.systemLists)
             .environment(\.openURL, environment.openURL)
+            // The tint is not carried over with the rest: the app's own, as everywhere else.
+            .inkTint()
     }
 }

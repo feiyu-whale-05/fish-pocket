@@ -112,7 +112,7 @@ struct DrawerView: View {
         } message: {
             Text("文件夹和会话都会保留，会话移到「未分组」。")
         }
-        .sheet(isPresented: $showNewWorkspace) { NewWorkspaceView() }
+        .sheet(isPresented: $showNewWorkspace) { NewWorkspaceView().sheetNotices() }
         .sheet(isPresented: $showDeskPet) {
             SheetStack {
                 DeskPetSettingsPage(onCreate: { showDeskPet = false }, onRevise: { origin in
@@ -138,7 +138,7 @@ struct DrawerView: View {
                 pluginsRow
                 miniAppsRow
                 if let pinned = pin.app { pinnedAppRow(pinned) }
-                phoneControlRow
+                if app.fishPocket.phoneControlEntry { phoneControlRow }
                 connectorsRow
                 webRow
                 shortcutsRow
@@ -151,11 +151,14 @@ struct DrawerView: View {
             // Both bars float: the list scrolls under them, up to the screen's edges.
             .floatingBars(top: topBar, bottom: bottomBar)
             .background(Palette.background)
-            // 操控手机's row says whether iCTRL runs; it changes while the user is in iCTRL.
+            // 操控手机's row says whether iCTRL runs; it changes while the user is in iCTRL. Whether the
+            // row is there at all is the service's call (`loadAppOptions`).
             .task { await phoneControl.refresh() }
+            .task { await app.fishPocket.loadAppOptions() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     Task { await phoneControl.refresh() }
+                    Task { await app.fishPocket.loadAppOptions() }
                     miniApps.refresh()
                 }
             }
@@ -551,7 +554,7 @@ struct DrawerView: View {
         Button { Haptics.tap(); app.webRequest = UUID() } label: {
             HStack(spacing: 12) {
                 Image(systemName: "globe").font(.callout).foregroundStyle(Palette.ink).frame(width: 22)
-                Text("网页版").font(.subheadline).foregroundStyle(Palette.ink)
+                Text("DeepSeek 官方网页").font(.subheadline).foregroundStyle(Palette.ink)
                 Spacer()
                 Text("插件界面").font(.footnote).foregroundStyle(Palette.secondary)
             }
@@ -1118,16 +1121,14 @@ struct DrawerView: View {
                 }
             }
         }
-        .alert(deleting.map(deleteTitle) ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { request in
-            Button("取消", role: .cancel) {}
-            Button("永久删除", role: .destructive) { Task { await delete(request.ids) } }
-        } message: { _ in
-            Text("删除后无法恢复。") + Text(verbatim: "\n") + SessionDeletion.warning
+        .permanentDeleteConfirmation(item: $deleting, title: { Text(deleteTitle($0)) }, detail: { _ in Text("删除后无法恢复。") }) { request in
+            Task { await delete(request.ids) }
         }
     }
 
     /// Archived conversations to delete for good; `title` names the one when there is one.
-    struct DeleteRequest {
+    struct DeleteRequest: Identifiable {
+        let id = UUID()
         let ids: [String]
         let title: String?
     }
@@ -1331,11 +1332,14 @@ struct DrawerView: View {
         // No full swipe: a long leftward swipe is how the drawer closes, and must not archive.
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if style == .archived, archived, !session.running {
-                Button(role: .destructive) {
+                // No destructive role: the list would take the row out at once and not put it back
+                // when the confirmation is cancelled.
+                Button {
                     deleting = DeleteRequest(ids: [session.id], title: app.title(of: session.id))
                 } label: {
                     Label("删除", systemImage: "trash")
                 }
+                .tint(Palette.swipeDestructive)
             }
             Button {
                 Haptics.tap()
@@ -1462,7 +1466,7 @@ struct DrawerView: View {
         return String(localized: "\(days / 365)年")
     }
 
-    /// The web row menu, in its order: pin, rename, fork, archive, copy the id.
+    /// The web row menu, in its order: pin, rename, fork, archive, copy the id; 删除会话 beside archive.
     @ViewBuilder
     private func menu(for session: SessionSummary) -> some View {
         let archived = app.isArchived(session.id)
@@ -1481,6 +1485,13 @@ struct DrawerView: View {
         Button {
             Task { if archived { await app.unarchive(session.id) } else { await app.archive(session.id) } }
         } label: { Label(archived ? "取消归档" : "归档会话", systemImage: archived ? "tray.and.arrow.up" : "archivebox") }
+        if !archived {
+            // For good, after the same sheet as 已归档会话's 永久删除 (`ShellDialogs`).
+            Button(role: .destructive) {
+                app.deleteRequest = SessionDeleteRequest(sessionId: session.id, title: app.title(of: session.id))
+            } label: { Label("删除会话", systemImage: "trash") }
+            .disabled(session.running)
+        }
         Button { app.copySessionId(session.id) } label: { Label("复制会话 ID", systemImage: "doc.on.doc") }
         if style == .archived, archived, !session.running {
             Divider()

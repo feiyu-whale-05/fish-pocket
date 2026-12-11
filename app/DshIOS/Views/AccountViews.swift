@@ -125,8 +125,12 @@ struct SignInSheet: View {
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(phase == "committing")
         .task {
-            if autoStart && !account.attemptActive && !account.signedIn { await start() }
-            else { openBrowserIfNeeded() }
+            if autoStart && !account.attemptActive && !account.signedIn {
+                // The notice comes over the sheet, once the sheet is up (mainland edition).
+                if Edition.isMainland { try? await Task.sleep(for: .milliseconds(450)) }
+                guard !Task.isCancelled else { return }
+                if await !start() { dismiss() }
+            } else { openBrowserIfNeeded() }
         }
         .onChange(of: account.view) { _, _ in update() }
         .onDisappear {
@@ -197,8 +201,8 @@ struct SignInSheet: View {
             if let addAPIKey {
                 SignInChoice(
                     icon: "key",
-                    title: "API Key",
-                    detail: "已有 DeepSeek 或其他服务商的 API Key，填进来直接用。"
+                    title: "DeepSeek API Key",
+                    detail: "已有 DeepSeek 开放平台的 API Key，填进来直接用。"
                 ) { dismiss(); addAPIKey() }
             }
         }
@@ -215,7 +219,11 @@ struct SignInSheet: View {
         }
     }
 
-    private func start() async {
+    /// False when the notice before a DeepSeek sign-in was turned down.
+    @discardableResult
+    private func start() async -> Bool {
+        // What signing in to DeepSeek means here, every time (mainland edition).
+        guard await LineNotice.confirmDeepSeekSignIn() else { return false }
         busy = true
         localFailed = false
         defer { busy = false }
@@ -226,6 +234,7 @@ struct SignInSheet: View {
             localFailed = true
             Haptics.error()
         }
+        return true
     }
 
     /// Open the authorize page once per attempt, as soon as its URL arrives.
@@ -285,13 +294,16 @@ struct DeepSeekKeyRow: View {
 
     var body: some View {
         Button {
-            draft = ""
-            editing = true
+            Task {
+                guard await OwnServiceNotice.confirm() else { return }
+                draft = ""
+                editing = true
+            }
         } label: {
             LabeledContent {
                 Text(keySet ? "已设置" : "未设置").lineLimit(1)
             } label: {
-                Label("API Key", systemImage: "key")
+                Label("DeepSeek API Key", systemImage: "key")
             }
         }
         .task(id: app.revision("credentials/reference-updated")) { await load() }
@@ -308,7 +320,11 @@ struct DeepSeekKeyRow: View {
             // Saving nothing would wipe the key; 清除 is the way to remove it.
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("只保存在本机引擎里，任何读取接口都不会返回它。")
+            if Edition.isMainland {
+                Text("只保存在本机引擎里，任何读取接口都不会返回它。") + Text(verbatim: "\n\n") + Text(OwnServiceFooter.line)
+            } else {
+                Text("只保存在本机引擎里，任何读取接口都不会返回它。")
+            }
         }
     }
 

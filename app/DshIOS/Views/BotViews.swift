@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Where the Bot pages go: the list, a Bot's own chat, a group chat. `Codable` for the one place
@@ -347,9 +348,10 @@ struct BotHomeView: View {
                 }
             }
             .settingsStyle()
+            .sheetNotices()
         }
         // Its own sheet, as 设置 is: the pages inside are the system's lists.
-        .sheet(isPresented: $settingsOpen) { SheetStack { BotTeamSettingsView() }.settingsStyle() }
+        .sheet(isPresented: $settingsOpen) { SheetStack { BotTeamSettingsView() }.settingsStyle().sheetNotices() }
         .refreshable { await team.refreshState() }
         .task(id: query) { await searchMessages() }
         // A key or a provider set in 设置 changes the models a Bot can run on; nothing on the
@@ -810,45 +812,132 @@ struct BotCreateSheet: View {
     @State private var model = ""
     @State private var instructions = ""
     @State private var brief = ""
+    /// A photo of its own (`data:` URL, as the Bot keeps it), checked when it was picked; nil: the look above.
+    @State private var picture: String?
+    @State private var photo: PhotosPickerItem?
     @State private var saving = false
+    /// The texts the service said cannot be used (`NameCheck`).
+    @State private var refused: Set<NameCheck.Kind> = []
+    /// The model picked was put back after 取消 on the line notice; that change asks nothing.
+    @State private var reverting = false
 
     var body: some View {
         let team = app.botTeam
         let fallback = team.prefs["defaultBotModel"].string ?? team.team["defaultModel"].string
         NavigationStack {
-            Form {
-                Section {
-                    BotLookPreview(shape: shape, color: color, mood: saving ? .working : .idle)
+            ScrollViewReader { scroller in
+                Form {
+                    Section {
+                        Group {
+                            if let picture, let image = BotPicture.image(picture) {
+                                HStack {
+                                    Spacer()
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                        .frame(width: 104, height: 104).clipShape(Circle())
+                                        .padding(.vertical, 12)
+                                    Spacer()
+                                }
+                            } else {
+                                BotLookPreview(shape: shape, color: color, mood: saving ? .working : .idle)
+                            }
+                        }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
-                }
-                Section {
-                    TextField("名字，比如：研究员", text: $name)
-                    TextField("负责什么，比如：查资料、给出处", text: $role)
-                }
-                Section("形象") { BotLookPicker(shape: $shape, color: $color) }
-                Section {
-                    Picker("模型", selection: $model) {
-                        Text(fallback.flatMap(team.modelName).map { String(localized: "默认（\($0)）") } ?? String(localized: "稍后再选")).tag("")
-                        ForEach(team.models.compactMap { item in item["ref"].string.map { (ref: $0, name: item["name"].string ?? $0) } }, id: \.ref) { item in
-                            Text(item.name).tag(item.ref)
+                    }
+                    Section {
+                        TextField("名字，比如：研究员", text: $name)
+                        TextField("负责什么，比如：查资料、给出处", text: $role)
+                    } footer: {
+                        refusals(.bot, .botRole)
+                    }
+                    .id(NameCheck.Kind.bot)
+                    Section {
+                        PhotosPicker(selection: $photo, matching: .images) { Label("选一张照片", systemImage: "photo") }
+                        if picture != nil { Button("移除照片", role: .destructive) { picture = nil } }
+                    } header: { Text("头像") }
+                    Section {
+                        BotLookPicker(shape: Binding(get: { picture == nil ? shape : nil }, set: { picked in
+                            shape = picked
+                            picture = nil
+                        }), color: $color)
+                    } header: { Text("内置形象") }
+                    Section {
+                        Picker("模型", selection: $model) {
+                            Text(fallback.flatMap(team.modelName).map { String(localized: "默认（\($0)）") } ?? String(localized: "稍后再选")).tag("")
+                            ForEach(team.models.compactMap { item in item["ref"].string.map { (ref: $0, name: item["name"].string ?? $0) } }, id: \.ref) { item in
+                                Text(item.name).tag(item.ref)
+                            }
+                        }
+                        .pickerValueTint()
+                    }
+                    Section {
+                        TextField("它做事时要遵守的要求、偏好和背景", text: $instructions, axis: .vertical).lineLimit(3...8)
+                    } header: { Text("工作说明（可不填）") } footer: { refusals(.botInstructions) }
+                    .id(NameCheck.Kind.botInstructions)
+                    Section {
+                        TextField("比如：帮我整理这周的行业新闻", text: $brief, axis: .vertical).lineLimit(2...6)
+                    } header: { Text("先交给它一件事（可不填）") } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            refusals(.botBrief)
+                            Text("不填的话，新 Bot 会先打个招呼。之后可以私聊，也可以拉进群。")
                         }
                     }
-                    .pickerValueTint()
+                    .id(NameCheck.Kind.botBrief)
                 }
-                Section {
-                    TextField("它做事时要遵守的要求、偏好和背景", text: $instructions, axis: .vertical).lineLimit(3...8)
-                } header: { Text("工作说明（可不填）") }
-                Section {
-                    TextField("比如：帮我整理这周的行业新闻", text: $brief, axis: .vertical).lineLimit(2...6)
-                } header: { Text("先交给它一件事（可不填）") } footer: {
-                    Text("不填的话，新 Bot 会先打个招呼。之后可以私聊，也可以拉进群。")
+                .navigationTitle("新建 Bot")
+                .navigationBarTitleDisplayMode(.inline)
+                .saveToolbar(canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, saving: saving, cancel: { dismiss() }) { create() }
+                .onAppear { if color == nil { color = team.colorKeys.filter { !["charcoal", "graphite", "black", "gray", "brown"].contains($0) }.randomElement() } }
+                .onChange(of: name) { refused.remove(.bot) }
+                .onChange(of: role) { refused.remove(.botRole) }
+                .onChange(of: instructions) { refused.remove(.botInstructions) }
+                .onChange(of: brief) { refused.remove(.botBrief) }
+                .onChange(of: photo) { _, item in
+                    guard let item else { return }
+                    Task {
+                        defer { photo = nil }
+                        guard let data = try? await item.loadTransferable(type: Data.self), let url = BotPicture.dataURL(from: data) else {
+                            app.showToast(String(localized: "这张照片读不出来"), tone: .warning)
+                            return
+                        }
+                        // Signed in and checked first (mainland edition), as on the Bot's own page.
+                        guard await AvatarCheck.approve(url, kind: .bot, scene: .botCreate, app: app) else { return }
+                        picture = url
+                    }
+                }
+                .onChange(of: refused) { old, new in
+                    // To the first text turned down; the role is in the name's section.
+                    guard new.count > old.count, let first = Self.order.first(where: new.contains) else { return }
+                    withAnimation { scroller.scrollTo(first == .botRole ? NameCheck.Kind.bot : first, anchor: .top) }
+                }
+                // Onto a line that is not Fish Pocket (mainland edition), as in the model list.
+                .onChange(of: model) { old, new in
+                    if reverting { reverting = false; return }
+                    let line = { (ref: String?) in ref?.split(separator: "/", maxSplits: 1).first.map(String.init) }
+                    guard let to = line(new) else { return }
+                    let from = line(old.isEmpty ? fallback : old)
+                    guard LineNotice.asks(from: from, to: to) else { return }
+                    Task {
+                        if await !LineNotice.confirmSwitch(from: from, to: to, name: ComposerContext.providerName(to, nil)) {
+                            reverting = true
+                            model = old
+                        }
+                    }
                 }
             }
-            .navigationTitle("新建 Bot")
-            .navigationBarTitleDisplayMode(.inline)
-            .saveToolbar(canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty, saving: saving, cancel: { dismiss() }) { create() }
-            .onAppear { if color == nil { color = team.colorKeys.filter { !["charcoal", "graphite", "black", "gray", "brown"].contains($0) }.randomElement() } }
+        }
+    }
+
+    /// The texts checked, in the order they are on the page.
+    private static let order: [NameCheck.Kind] = [.bot, .botRole, .botInstructions, .botBrief]
+
+    /// What is said under a section with texts turned down.
+    @ViewBuilder private func refusals(_ kinds: NameCheck.Kind...) -> some View {
+        let shown = kinds.filter(refused.contains)
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(shown, id: \.self) { Text($0.refusalText).foregroundStyle(Palette.removed) }
+            }
         }
     }
 
@@ -856,15 +945,28 @@ struct BotCreateSheet: View {
         let team = app.botTeam
         var payload: [String: JSON] = ["name": .string(name.trimmingCharacters(in: .whitespaces)), "role": .string(role.trimmingCharacters(in: .whitespaces))]
         if let color { payload["color"] = .string(color) }
-        if let shape { payload["avatar"] = ["shape": .string(shape)] }
+        if let picture { payload["avatar"] = ["image": .string(picture)] } else if let shape { payload["avatar"] = ["shape": .string(shape)] }
         if !model.isEmpty { payload["model"] = .string(model) }
         let rules = instructions.trimmingCharacters(in: .whitespacesAndNewlines), first = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         if !rules.isEmpty { payload["instructions"] = .string(rules) }
         if !first.isEmpty { payload["brief"] = .string(first) }
         saving = true
         Task {
+            // Every text is checked, signed in first (mainland edition), all in one call.
+            guard let turnedDown = await NameCheck.review([(.bot, name), (.botRole, role), (.botInstructions, rules), (.botBrief, first)], scene: .botCreate, app: app) else {
+                saving = false
+                return
+            }
+            if !turnedDown.isEmpty {
+                saving = false
+                refused = turnedDown
+                Haptics.warning()
+                return
+            }
             do {
                 let bot = try await team.call("create-bot", .object(payload))
+                // Kept in the photo library too, as one picked on the Bot's own page.
+                if let picture { _ = try? await team.call("avatar-import", ["items": [["name": "photo", "image": .string(picture)]]]) }
                 await team.refreshState()
                 dismiss()
                 if let id = bot["id"].string { team.openRequest = BotOpenRequest(route: .bot(id), push: true) }
@@ -886,47 +988,69 @@ struct RoomCreateSheet: View {
     @State private var admin = ""
     @State private var first = ""
     @State private var saving = false
+    /// The texts the service said cannot be used (`NameCheck`).
+    @State private var refused: Set<NameCheck.Kind> = []
 
     var body: some View {
         let team = app.botTeam
         NavigationStack {
-            Form {
-                Section { TextField("群名，不填就用成员的名字", text: $name) }
-                Section {
-                    ForEach(team.bots.filter { $0.json["private"].bool != true }) { bot in
-                        Button {
-                            if let index = members.firstIndex(of: bot.id) { members.remove(at: index); if admin == bot.id { admin = "" } } else { members.append(bot.id) }
-                            Haptics.select()
-                        } label: {
-                            HStack(spacing: 12) {
-                                BotAvatar(bot: bot, size: 32)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(bot.name).foregroundStyle(Palette.ink)
-                                    if !bot.role.isEmpty { Text(bot.role).font(.caption).foregroundStyle(Palette.secondary).lineLimit(1) }
+            ScrollViewReader { scroller in
+                Form {
+                    Section {
+                        TextField("群名，不填就用成员的名字", text: $name)
+                    } footer: {
+                        if refused.contains(.group) { Text(NameCheck.Kind.group.refusalText).foregroundStyle(Palette.removed) }
+                    }
+                    .id(NameCheck.Kind.group)
+                    Section {
+                        ForEach(team.bots.filter { $0.json["private"].bool != true }) { bot in
+                            Button {
+                                if let index = members.firstIndex(of: bot.id) { members.remove(at: index); if admin == bot.id { admin = "" } } else { members.append(bot.id) }
+                                Haptics.select()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    BotAvatar(bot: bot, size: 32)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(bot.name).foregroundStyle(Palette.ink)
+                                        if !bot.role.isEmpty { Text(bot.role).font(.caption).foregroundStyle(Palette.secondary).lineLimit(1) }
+                                    }
+                                    Spacer()
+                                    Image(systemName: members.contains(bot.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(members.contains(bot.id) ? Palette.ink : Palette.faint)
                                 }
-                                Spacer()
-                                Image(systemName: members.contains(bot.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(members.contains(bot.id) ? Palette.ink : Palette.faint)
                             }
                         }
-                    }
-                } header: { Text("成员") } footer: { Text("选两个到十二个 Bot。私有 Bot 不能进群。") }
-                if members.count >= 2 {
-                    Section {
-                        Picker("群主", selection: $admin) {
-                            Text("自动选择").tag("")
-                            ForEach(members, id: \.self) { id in Text(team.bot(id)?.name ?? id).tag(id) }
+                    } header: { Text("成员") } footer: { Text("选两个到十二个 Bot。私有 Bot 不能进群。") }
+                    if members.count >= 2 {
+                        Section {
+                            Picker("群主", selection: $admin) {
+                                Text("自动选择").tag("")
+                                ForEach(members, id: \.self) { id in Text(team.bot(id)?.name ?? id).tag(id) }
+                            }
+                            .pickerValueTint()
+                        } footer: { Text("你发的消息先交给群主，群主再点名需要的成员。建好后还能改。") }
+                        Section {
+                            TextField("比如：大家一起把下周的发布计划过一遍", text: $first, axis: .vertical).lineLimit(2...6)
+                        } header: { Text("第一句话（可不填）") } footer: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                if refused.contains(.groupBrief) { Text(NameCheck.Kind.groupBrief.refusalText).foregroundStyle(Palette.removed) }
+                                Text("不填的话，成员们会先打个招呼。")
+                            }
                         }
-                        .pickerValueTint()
-                    } footer: { Text("你发的消息先交给群主，群主再点名需要的成员。建好后还能改。") }
-                    Section {
-                        TextField("比如：大家一起把下周的发布计划过一遍", text: $first, axis: .vertical).lineLimit(2...6)
-                    } header: { Text("第一句话（可不填）") } footer: { Text("不填的话，成员们会先打个招呼。") }
+                        .id(NameCheck.Kind.groupBrief)
+                    }
+                }
+                .navigationTitle("新建群聊")
+                .navigationBarTitleDisplayMode(.inline)
+                .saveToolbar(canSave: (2...12).contains(members.count), saving: saving, cancel: { dismiss() }) { create() }
+                .onChange(of: name) { refused.remove(.group) }
+                .onChange(of: first) { refused.remove(.groupBrief) }
+                .onChange(of: refused) { old, new in
+                    // To the first text turned down.
+                    guard new.count > old.count, let first = [NameCheck.Kind.group, .groupBrief].first(where: new.contains) else { return }
+                    withAnimation { scroller.scrollTo(first, anchor: .top) }
                 }
             }
-            .navigationTitle("新建群聊")
-            .navigationBarTitleDisplayMode(.inline)
-            .saveToolbar(canSave: (2...12).contains(members.count), saving: saving, cancel: { dismiss() }) { create() }
         }
     }
 
@@ -939,6 +1063,18 @@ struct RoomCreateSheet: View {
         if !admin.isEmpty { payload["admin"] = .string(admin) }
         saving = true
         Task {
+            // A name of its own and the first message are checked, signed in first (mainland
+            // edition), in one call; a group without a name is named after its members.
+            guard let turnedDown = await NameCheck.review([(.group, trimmed), (.groupBrief, opening)], scene: .groupCreate, app: app) else {
+                saving = false
+                return
+            }
+            if !turnedDown.isEmpty {
+                saving = false
+                refused = turnedDown
+                Haptics.warning()
+                return
+            }
             do {
                 let room = try await team.call("create-room", .object(payload))
                 await team.refreshState()
