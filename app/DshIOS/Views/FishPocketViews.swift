@@ -912,12 +912,22 @@ struct SendCodeButton: View {
         } else {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let wait = resendAt.map { Int($0.timeIntervalSince(context.date).rounded(.up)) } ?? 0
-                Button(wait > 0 ? String(localized: "\(wait) 秒后重发") : String(localized: "获取验证码"), action: send)
+                Button(Self.title(wait: wait), action: send)
                     .buttonStyle(.borderless)
                     .disabled(!ready || wait > 0)
                     .monospacedDigit()
             }
         }
+    }
+}
+
+extension SendCodeButton {
+    /// A minute's wait in seconds; longer ones (a day's codes used up) in minutes or hours, rounded up.
+    static func title(wait: Int) -> String {
+        if wait <= 0 { return String(localized: "获取验证码") }
+        if wait <= 60 { return String(localized: "\(wait) 秒后重发") }
+        if wait <= 3600 { return String(localized: "\((wait + 59) / 60) 分钟后重发") }
+        return String(localized: "\((wait + 3599) / 3600) 小时后重发")
     }
 }
 
