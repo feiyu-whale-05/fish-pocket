@@ -138,7 +138,7 @@ struct DrawerView: View {
                 pluginsRow
                 miniAppsRow
                 if let pinned = pin.app { pinnedAppRow(pinned) }
-                phoneControlRow
+                if app.fishPocket.phoneControlEntry { phoneControlRow }
                 connectorsRow
                 webRow
                 shortcutsRow
@@ -151,11 +151,14 @@ struct DrawerView: View {
             // Both bars float: the list scrolls under them, up to the screen's edges.
             .floatingBars(top: topBar, bottom: bottomBar)
             .background(Palette.background)
-            // 操控手机's row says whether iCTRL runs; it changes while the user is in iCTRL.
+            // 操控手机's row says whether iCTRL runs; it changes while the user is in iCTRL. Whether the
+            // row is there at all is the service's call (`loadAppOptions`).
             .task { await phoneControl.refresh() }
+            .task { await app.fishPocket.loadAppOptions() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     Task { await phoneControl.refresh() }
+                    Task { await app.fishPocket.loadAppOptions() }
                     miniApps.refresh()
                 }
             }
