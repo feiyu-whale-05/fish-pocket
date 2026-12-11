@@ -48,8 +48,10 @@ struct ExploreTabView: View {
                 Section {
                     row(.plugins, Text("插件"), .plugins, "安装和管理插件")
                     row(.connectors, Text("连接器"), .connectors, "GitHub、Notion 等服务和本机能力", status: connectorStatus)
-                    row(.phoneControl, Text("操控手机"), .phoneControl, "让智能体点按其他 App", status: phoneControl.state == .running ? String(localized: "运行中") : nil,
-                        live: phoneControl.state == .running)
+                    if app.fishPocket.phoneControlEntry {
+                        row(.phoneControl, Text("操控手机"), .phoneControl, "让智能体点按其他 App", status: phoneControl.state == .running ? String(localized: "运行中") : nil,
+                            live: phoneControl.state == .running)
+                    }
                     row(.remote, Text("远程控制"), .remote, "在手机上管电脑里的智能体", status: remoteStatus,
                         warns: app.remote.expired)
                 } header: {

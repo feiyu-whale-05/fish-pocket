@@ -542,6 +542,13 @@ App 不内置图片，设置页里「微信交流群」一行是个链接，在�
 - 另外只在简体中文界面显示（`AppLinks.shopsHere`），所以这一行的文案用 `Text(verbatim:)` 直接写中文，不进 `Localizable.xcstrings`。
 - 卖什么、在哪些平台开店都写在官网页面上，改了不用发版。官网的 `/shop/` 路径不能改，已经装好的 App 都写死了它。
 
+## 操控手机的入口：服务端开关
+
+「探索」页「扩展智能体」里的「操控手机」（iCTRL，`PhoneControlView`）和 iOS 17 的 iPad 侧边栏那一行（`DrawerView.phoneControlRow`），显不显示由 Fish Pocket 服务决定：`GET /v1/app/options` 的 `phoneControl`，App 在探索页、iOS 17 iPad 的侧边栏出现和回到前台时读一次，记在 UserDefaults 里（`FishPocketAccount.phoneControlEntry`）。和实物小店相反，它默认显示：没有这个字段（老服务端）、不带服务地址的构建、第一次打开还没读到时都显示，只有服务端明确给 `false` 才藏。
+
+- 只藏入口，不动功能：Agent 照样能用 iCTRL 操控其他 App（`phone-control` 那份 skill 不变），`-dshOpen phonecontrol` 照样能打开这一页。
+- 以后再加别的入口通向这一页，同样看 `phoneControlEntry`。
+
 ## 服务端公告
 
 大陆版打开 App、回到前台时读 `GET /v1/app/options` 的 `notice`（`id`、`title`、`body`，可选 `url`），有就在「新功能」、绑定手机号之后弹一次（`AppNoticeSheet`），按 `id` 记住看过的，同一条不再弹；没有这个字段时什么都不显示。文字是服务端写的，原样显示、不翻译。Debug 版用 `-dshOpen notice` 看一条演示公告。
