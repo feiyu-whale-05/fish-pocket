@@ -179,17 +179,12 @@ struct ConversationSizesPage: View {
         }
         .navigationTitle("按对话大小排序")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            pending.map { String(localized: "永久删除「\($0.title)」？") } ?? "",
-            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("永久删除", role: .destructive) {
-                if let row = pending { Task { await delete(row) } }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            SessionDeletion.warning
+        .permanentDeleteConfirmation(
+            item: $pending,
+            title: { Text("永久删除「\($0.title)」？") },
+            detail: { _ in Text("删除后无法恢复。") }
+        ) { row in
+            Task { await delete(row) }
         }
     }
 
@@ -203,7 +198,7 @@ struct ConversationSizesPage: View {
     private func delete(_ row: DataPage.StoredConversation) async {
         guard let root = row.root, !deleting else { return }
         deleting = true
-        defer { deleting = false; pending = nil }
+        defer { deleting = false }
         Haptics.firm()
         let deletion = SessionDeletion(app: app)
         do {
